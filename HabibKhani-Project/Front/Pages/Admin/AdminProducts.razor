@@ -1,0 +1,501 @@
+@page "/admin/products"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject ApiClient Api
+@inject ToastService Toast
+
+<PageTitle>مدیریت محصولات و انبار | مصالح حبیب‌خانی</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">📦 مدیریت محصولات، قیمت‌ها و انبار</h1>
+        <p class="text-muted small mb-0">افزودن، ویرایش مشخصات فنی و به‌روزرسانی سریع قیمت و موجودی</p>
+    </div>
+    <button type="button" class="btn btn-amber btn-sm px-3" @onclick="OpenCreateModal">+ افزودن محصول جدید</button>
+</div>
+
+<div class="ms-card p-3 mb-3">
+    <form class="row g-2 align-items-center" @onsubmit="SearchAsync" @onsubmit:preventDefault="true">
+        <div class="col-md-5">
+            <input type="text" class="form-control form-control-sm" placeholder="جست‌وجو بر اساس نام، برند یا SKU..." @bind="_search" />
+        </div>
+        <div class="col-md-4">
+            <select class="form-select form-select-sm" @bind="_categoryId">
+                <option value="">همه دسته‌بندی‌ها</option>
+                @foreach (CategoryModel cat in _categories)
+                {
+                    <option value="@cat.Id">@cat.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-slate btn-sm flex-grow-1">جست‌وجو</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="ResetAsync">پاک</button>
+        </div>
+    </form>
+</div>
+
+@if (_loading)
+{
+    <LoadingSpinner />
+}
+else if (_result.Items.Count == 0)
+{
+    <EmptyState Icon="📦" Title="محصولی یافت نشد" />
+}
+else
+{
+    <div class="ms-card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>محصول</th>
+                        <th>دسته‌بندی</th>
+                        <th>قیمت (تومان)</th>
+                        <th class="text-center">موجودی</th>
+                        <th class="text-center">وضعیت</th>
+                        <th class="text-end">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (ProductSummaryModel p in _result.Items)
+                    {
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <img src="@FormatHelper.GetImageUrl(p.ImageUrl)" alt="@p.Name" class="rounded-2" style="width: 46px; height: 34px; object-fit: cover;" />
+                                    <div>
+                                        <div class="fw-bold">@p.Name</div>
+                                        <div class="text-muted" style="font-size: 0.75rem;">
+                                            <span class="dir-ltr">@p.Sku</span> · @p.Brand · @p.Unit
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>@p.CategoryName</td>
+                            <td class="fw-semibold text-nowrap">@FormatHelper.FormatPrice(p.Price)</td>
+                            <td class="text-center">
+                                <span class="@FormatHelper.GetStockPillClass(p.StockQuantity, p.MinStockAlert)">
+                                    @FormatHelper.FormatNumber(p.StockQuantity)
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                @if (p.IsActive)
+                                {
+                                    <span class="ms-pill ms-pill-success">فعال</span>
+                                }
+                                else
+                                {
+                                    <span class="ms-pill ms-pill-secondary">غیرفعال</span>
+                                }
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-outline-warning btn-sm" title="ویرایش سریع قیمت و موجودی" @onclick="() => OpenInventoryModal(p)">قیمت/انبار</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => OpenEditModalAsync(p.Id)">ویرایش</button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => _deleteTarget = p">حذف</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <Pagination CurrentPage="_result.Page" TotalPages="_result.TotalPages" OnPageChanged="ChangePageAsync" />
+}
+
+<!-- Create / Edit Product Modal -->
+@if (_showProductModal)
+{
+    <div class="ms-modal-backdrop" @onclick="CloseModals">
+        <div class="ms-modal-dialog" @onclick:stopPropagation="true">
+            <div class="ms-modal-header">
+                <h5 class="mb-0 fw-bold">@(_editingProductId.HasValue ? "ویرایش محصول" : "افزودن محصول جدید")</h5>
+                <button type="button" class="btn-close" aria-label="بستن" @onclick="CloseModals"></button>
+            </div>
+            <EditForm Model="_form" OnValidSubmit="SaveProductAsync">
+                <DataAnnotationsValidator />
+                <div class="ms-modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">نام محصول</label>
+                            <InputText class="form-control form-control-sm" @bind-Value="_form.Name" />
+                            <ValidationMessage For="() => _form.Name" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">کد کالا (SKU)</label>
+                            <InputText class="form-control form-control-sm dir-ltr text-start" @bind-Value="_form.Sku" />
+                            <ValidationMessage For="() => _form.Sku" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">دسته‌بندی</label>
+                            <InputSelect class="form-select form-select-sm" @bind-Value="_form.CategoryId">
+                                <option value="0">انتخاب...</option>
+                                @foreach (CategoryModel cat in _categories)
+                                {
+                                    <option value="@cat.Id">@cat.Name</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="() => _form.CategoryId" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">برند</label>
+                            <InputText class="form-control form-control-sm" @bind-Value="_form.Brand" />
+                            <ValidationMessage For="() => _form.Brand" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">واحد فروش</label>
+                            <InputText class="form-control form-control-sm" placeholder="مثلاً: کیسه ۵۰ کیلویی" @bind-Value="_form.Unit" />
+                            <ValidationMessage For="() => _form.Unit" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">وزن تقریبی (کیلوگرم)</label>
+                            <InputNumber class="form-control form-control-sm" step="0.1" @bind-Value="_form.WeightKg" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">قیمت واحد (تومان)</label>
+                            <InputNumber class="form-control form-control-sm" step="1000" @bind-Value="_form.Price" />
+                            <ValidationMessage For="() => _form.Price" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">موجودی انبار</label>
+                            <InputNumber class="form-control form-control-sm" @bind-Value="_form.StockQuantity" />
+                            <ValidationMessage For="() => _form.StockQuantity" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">حد هشدار کمبود</label>
+                            <InputNumber class="form-control form-control-sm" @bind-Value="_form.MinStockAlert" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">انتخاب تصویر آماده</label>
+                            <select class="form-select form-select-sm" value="@_form.ImageUrl" @onchange="(e) => _form.ImageUrl = e.Value?.ToString()">
+                                @foreach ((string Label, string Path) img in FormatHelper.PresetImages)
+                                {
+                                    <option value="@img.Path">@img.Label</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">یا نشانی تصویر (URL)</label>
+                            <InputText class="form-control form-control-sm dir-ltr text-start" @bind-Value="_form.ImageUrl" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">توضیح کوتاه</label>
+                            <InputText class="form-control form-control-sm" @bind-Value="_form.ShortDescription" />
+                            <ValidationMessage For="() => _form.ShortDescription" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">توضیحات تکمیلی</label>
+                            <InputTextArea class="form-control form-control-sm" rows="2" @bind-Value="_form.Description" />
+                        </div>
+                        <div class="col-12 d-flex gap-4">
+                            <div class="form-check">
+                                <InputCheckbox id="chkFeatured" class="form-check-input" @bind-Value="_form.IsFeatured" />
+                                <label class="form-check-label small" for="chkFeatured">نمایش در محصولات منتخب</label>
+                            </div>
+                            <div class="form-check">
+                                <InputCheckbox id="chkActive" class="form-check-input" @bind-Value="_form.IsActive" />
+                                <label class="form-check-label small" for="chkActive">محصول فعال است</label>
+                            </div>
+                        </div>
+
+                        <!-- Technical specs -->
+                        <div class="col-12">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <label class="form-label small fw-bold mb-0">مشخصات فنی</label>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0" @onclick="AddSpecRow">+ افزودن ویژگی</button>
+                            </div>
+                            @for (int i = 0; i < _form.Specifications.Count; i++)
+                            {
+                                int idx = i;
+                                <div class="row g-2 mb-2">
+                                    <div class="col-4">
+                                        <input type="text" class="form-control form-control-sm" placeholder="نام (مثلاً: استاندارد)" @bind="_form.Specifications[idx].Name" />
+                                    </div>
+                                    <div class="col-4">
+                                        <input type="text" class="form-control form-control-sm" placeholder="مقدار (مثلاً: ISIRI 389)" @bind="_form.Specifications[idx].Value" />
+                                    </div>
+                                    <div class="col-3">
+                                        <input type="text" class="form-control form-control-sm" placeholder="واحد (اختیاری)" @bind="_form.Specifications[idx].Unit" />
+                                    </div>
+                                    <div class="col-1">
+                                        <button type="button" class="btn btn-outline-danger btn-sm w-100" @onclick="() => RemoveSpecRow(idx)">✕</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <div class="ms-modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" @onclick="CloseModals" disabled="@_saving">انصراف</button>
+                    <button type="submit" class="btn btn-amber btn-sm px-4" disabled="@_saving">
+                        @(_saving ? "در حال ذخیره..." : "ذخیره محصول")
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<!-- Quick Inventory Modal -->
+@if (_inventoryTarget is not null)
+{
+    <div class="ms-modal-backdrop" @onclick="CloseModals">
+        <div class="ms-modal-dialog modal-sm-custom" @onclick:stopPropagation="true">
+            <div class="ms-modal-header">
+                <h5 class="mb-0 fw-bold small">به‌روزرسانی سریع: @_inventoryTarget.Name</h5>
+                <button type="button" class="btn-close" aria-label="بستن" @onclick="CloseModals"></button>
+            </div>
+            <EditForm Model="_invForm" OnValidSubmit="SaveInventoryAsync">
+                <DataAnnotationsValidator />
+                <div class="ms-modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="form-label small fw-semibold">قیمت واحد (تومان)</label>
+                        <InputNumber class="form-control" step="1000" @bind-Value="_invForm.Price" />
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">موجودی فعلی (@_inventoryTarget.Unit)</label>
+                        <InputNumber class="form-control" @bind-Value="_invForm.StockQuantity" />
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">حد هشدار کمبود</label>
+                        <InputNumber class="form-control" @bind-Value="_invForm.MinStockAlert" />
+                    </div>
+                </div>
+                <div class="ms-modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CloseModals" disabled="@_saving">انصراف</button>
+                    <button type="submit" class="btn btn-amber btn-sm px-4" disabled="@_saving">ذخیره</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<ConfirmModal IsOpen="@(_deleteTarget is not null)"
+              Title="حذف محصول"
+              Message="@($"آیا از حذف «{_deleteTarget?.Name}» مطمئن هستید؟ در صورت وجود در سفارش‌های قبلی، کالا به جای حذف فیزیکی غیرفعال می‌شود.")"
+              ConfirmText="بله، حذف شود"
+              IsBusy="_saving"
+              OnCancel="() => _deleteTarget = null"
+              OnConfirm="ConfirmDeleteAsync" />
+
+@code {
+    private List<CategoryModel> _categories = new();
+    private PagedResult<ProductSummaryModel> _result = new();
+    private string? _search;
+    private int? _categoryId;
+    private int _page = 1;
+    private bool _loading = true;
+    private bool _saving;
+
+    private bool _showProductModal;
+    private int? _editingProductId;
+    private SaveProductRequest _form = new();
+
+    private ProductSummaryModel? _inventoryTarget;
+    private UpdateInventoryRequest _invForm = new();
+    private ProductSummaryModel? _deleteTarget;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ApiResult<List<CategoryModel>> catRes = await Api.GetCategoriesAsync(includeInactive: true);
+        if (catRes.Succeeded && catRes.Data is not null)
+        {
+            _categories = catRes.Data;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        ApiResult<PagedResult<ProductSummaryModel>> res = await Api.SearchProductsAsync(new ProductQuery
+        {
+            Search = _search,
+            CategoryId = _categoryId,
+            IncludeInactive = true,
+            Page = _page,
+            PageSize = 15,
+            SortBy = "newest"
+        });
+
+        if (res.Succeeded && res.Data is not null)
+        {
+            _result = res.Data;
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در بارگذاری محصولات.");
+        }
+
+        _loading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        _search = null;
+        _categoryId = null;
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int page)
+    {
+        _page = page;
+        await LoadAsync();
+    }
+
+    private void OpenCreateModal()
+    {
+        _editingProductId = null;
+        _form = new SaveProductRequest
+        {
+            CategoryId = _categories.FirstOrDefault()?.Id ?? 0,
+            ImageUrl = "images/products/placeholder.svg",
+            MinStockAlert = 10,
+            IsActive = true,
+            Specifications = new List<ProductSpecificationModel>
+            {
+                new() { Name = "استاندارد", Value = "", Unit = "" }
+            }
+        };
+        _showProductModal = true;
+    }
+
+    private async Task OpenEditModalAsync(int id)
+    {
+        ApiResult<ProductDetailModel> res = await Api.GetProductByIdAsync(id);
+        if (!res.Succeeded || res.Data is null)
+        {
+            Toast.Error(res.Message ?? "خطا در دریافت اطلاعات محصول.");
+            return;
+        }
+
+        ProductDetailModel p = res.Data;
+        _editingProductId = p.Id;
+        _form = new SaveProductRequest
+        {
+            CategoryId = p.CategoryId,
+            Sku = p.Sku,
+            Name = p.Name,
+            Brand = p.Brand,
+            Unit = p.Unit,
+            Price = p.Price,
+            StockQuantity = p.StockQuantity,
+            MinStockAlert = p.MinStockAlert,
+            WeightKg = p.WeightKg,
+            ShortDescription = p.ShortDescription,
+            Description = p.Description,
+            ImageUrl = p.ImageUrl ?? "images/products/placeholder.svg",
+            IsFeatured = p.IsFeatured,
+            IsActive = p.IsActive,
+            Specifications = p.Specifications.Select(s => new ProductSpecificationModel
+            {
+                Id = s.Id,
+                Name = s.Name,
+                Value = s.Value,
+                Unit = s.Unit,
+                DisplayOrder = s.DisplayOrder
+            }).ToList()
+        };
+        _showProductModal = true;
+    }
+
+    private void AddSpecRow() => _form.Specifications.Add(new ProductSpecificationModel());
+
+    private void RemoveSpecRow(int index)
+    {
+        if (index >= 0 && index < _form.Specifications.Count)
+        {
+            _form.Specifications.RemoveAt(index);
+        }
+    }
+
+    private async Task SaveProductAsync()
+    {
+        _saving = true;
+        ApiResult<ProductDetailModel> res = _editingProductId.HasValue
+            ? await Api.UpdateProductAsync(_editingProductId.Value, _form)
+            : await Api.CreateProductAsync(_form);
+
+        if (res.Succeeded)
+        {
+            Toast.Success(_editingProductId.HasValue ? "محصول ویرایش شد." : "محصول جدید ثبت شد.");
+            _showProductModal = false;
+            await LoadAsync();
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در ذخیره محصول.");
+        }
+
+        _saving = false;
+    }
+
+    private void OpenInventoryModal(ProductSummaryModel p)
+    {
+        _inventoryTarget = p;
+        _invForm = new UpdateInventoryRequest
+        {
+            Price = p.Price,
+            StockQuantity = p.StockQuantity,
+            MinStockAlert = p.MinStockAlert
+        };
+    }
+
+    private async Task SaveInventoryAsync()
+    {
+        if (_inventoryTarget is null) return;
+        _saving = true;
+
+        ApiResult<ProductSummaryModel> res = await Api.UpdateInventoryAsync(_inventoryTarget.Id, _invForm);
+        if (res.Succeeded && res.Data is not null)
+        {
+            int idx = _result.Items.FindIndex(x => x.Id == res.Data.Id);
+            if (idx >= 0) _result.Items[idx] = res.Data;
+            Toast.Success("قیمت و موجودی به‌روزرسانی شد.");
+            _inventoryTarget = null;
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در به‌روزرسانی.");
+        }
+
+        _saving = false;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deleteTarget is null) return;
+        _saving = true;
+
+        ApiResult res = await Api.DeleteProductAsync(_deleteTarget.Id);
+        if (res.Succeeded)
+        {
+            Toast.Success(res.Message ?? "محصول حذف شد.");
+            await LoadAsync();
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در حذف محصول.");
+        }
+
+        _saving = false;
+        _deleteTarget = null;
+    }
+
+    private void CloseModals()
+    {
+        if (_saving) return;
+        _showProductModal = false;
+        _inventoryTarget = null;
+    }
+}

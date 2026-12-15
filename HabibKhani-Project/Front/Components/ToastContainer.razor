@@ -1,0 +1,29 @@
+@implements IDisposable
+@inject ToastService Toast
+
+@if (Toast.Messages.Count > 0)
+{
+    <div class="ms-toast-container d-print-none" role="status" aria-live="polite">
+        @foreach (ToastMessage msg in Toast.Messages)
+        {
+            <div class="ms-toast toast-@msg.Kind">
+                <span>@msg.Text</span>
+                <button type="button" class="btn-close btn-close-white btn-sm" aria-label="بستن" @onclick="() => Toast.Dismiss(msg.Id)"></button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Toast.OnChange += HandleChange;
+    }
+
+    private void HandleChange() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Toast.OnChange -= HandleChange;
+    }
+}

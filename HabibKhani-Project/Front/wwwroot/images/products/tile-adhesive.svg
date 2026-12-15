@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280" role="img" aria-label="TIL-GL-20">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ecfdf5"/>
+      <stop offset="100%" stop-color="#d1fae5"/>
+    </linearGradient>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#000" stop-opacity="0.0"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0.14"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="280" rx="16" fill="url(#bg)"/>
+  <circle cx="340" cy="48" r="72" fill="#047857" fill-opacity="0.08"/>
+  <circle cx="56" cy="240" r="64" fill="#047857" fill-opacity="0.07"/>
+  <ellipse cx="200" cy="224" rx="112" ry="16" fill="#0f172a" fill-opacity="0.12"/>
+  
+  <g transform="translate(128, 62)">
+    <path d="M18,0 L126,0 L138,16 L6,16 Z" fill="#047857" opacity="0.85"/>
+    <rect x="6" y="14" width="132" height="146" rx="14" fill="#f1f5f9" stroke="#1e293b" stroke-opacity="0.15" stroke-width="2"/>
+    <rect x="6" y="64" width="132" height="44" fill="#047857"/>
+    <rect x="6" y="14" width="132" height="146" rx="14" fill="url(#sh)"/>
+    <text x="72" y="92" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="18" font-weight="800" fill="#ffffff">ADHESIVE</text>
+    <text x="72" y="138" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="13" font-weight="700" fill="#1e293b" opacity="0.75">20 KG</text>
+  </g>
+  <rect x="20" y="18" width="96" height="28" rx="14" fill="#ffffff" fill-opacity="0.9"/>
+  <text x="68" y="37" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="11" font-weight="700" fill="#1e293b">TIL-GL-20</text>
+  <rect x="276" y="18" width="104" height="28" rx="14" fill="#047857" fill-opacity="0.16"/>
+  <text x="328" y="37" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="11" font-weight="700" fill="#047857">C2TE</text>
+</svg>

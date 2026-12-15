@@ -1,0 +1,154 @@
+@page "/my-orders"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject ToastService Toast
+
+<PageTitle>سفارش‌های من | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-4">
+    <h1 class="h3 fw-bold mb-4">🧾 سفارش‌های من</h1>
+
+    @if (_loading)
+    {
+        <LoadingSpinner />
+    }
+    else if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert alert-warning">@_error</div>
+    }
+    else if (_orders.Count == 0)
+    {
+        <EmptyState Icon="🧾" Title="هنوز سفارشی ثبت نکرده‌اید" Description="پس از ثبت سفارش، وضعیت و جزئیات آن در این بخش نمایش داده می‌شود.">
+            <a href="/products" class="btn btn-amber btn-sm px-4">شروع خرید</a>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (OrderModel order in _orders)
+            {
+                <div class="ms-card p-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <span class="fw-bold dir-ltr">@order.OrderNumber</span>
+                            <span class="@FormatHelper.GetOrderStatusPillClass(order.Status)">
+                                @FormatHelper.GetOrderStatusLabel(order.Status)
+                            </span>
+                            <span class="small text-muted">@FormatHelper.FormatShamsiDate(order.CreatedAt, true)</span>
+                        </div>
+                        <div class="fw-bold fs-6">@FormatHelper.FormatPrice(order.TotalAmount)</div>
+                    </div>
+
+                    <div class="row g-2 small text-secondary mb-3">
+                        <div class="col-md-4"><strong>تحویل‌گیرنده:</strong> @order.ReceiverName (<span class="dir-ltr">@order.ReceiverPhone</span>)</div>
+                        <div class="col-md-4"><strong>پرداخت:</strong> @FormatHelper.GetPaymentMethodLabel(order.PaymentMethod)</div>
+                        <div class="col-md-4"><strong>مقصد:</strong> @order.Province، @order.City</div>
+                        <div class="col-12"><strong>نشانی:</strong> @order.ShippingAddress</div>
+                        @if (!string.IsNullOrWhiteSpace(order.AdminNote))
+                        {
+                            <div class="col-12 text-info"><strong>یادداشت مدیریت:</strong> @order.AdminNote</div>
+                        }
+                    </div>
+
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light small">
+                                <tr>
+                                    <th>کالا</th>
+                                    <th class="text-center">تعداد</th>
+                                    <th class="text-end">قیمت واحد</th>
+                                    <th class="text-end">جمع</th>
+                                </tr>
+                            </thead>
+                            <tbody class="small">
+                                @foreach (OrderItemModel item in order.Items)
+                                {
+                                    <tr>
+                                        <td>@item.ProductName</td>
+                                        <td class="text-center">@FormatHelper.FormatNumber(item.Quantity) @item.Unit</td>
+                                        <td class="text-end">@FormatHelper.FormatPrice(item.UnitPrice)</td>
+                                        <td class="text-end fw-semibold">@FormatHelper.FormatPrice(item.LineTotal)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+                        <span class="text-muted">
+                            جمع کالاها: @FormatHelper.FormatPrice(order.SubTotal) ·
+                            حمل‌ونقل: @(order.ShippingCost == 0 ? "رایگان" : FormatHelper.FormatPrice(order.ShippingCost))
+                        </span>
+                        @if (order.Status == "Pending")
+                        {
+                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => RequestCancel(order)">
+                                لغو سفارش
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<ConfirmModal IsOpen="@(_orderToCancel is not null)"
+              Title="لغو سفارش"
+              Message="@($"آیا از لغو سفارش {_orderToCancel?.OrderNumber} مطمئن هستید؟ موجودی کالاها به انبار بازگردانده می‌شود.")"
+              ConfirmText="بله، لغو شود"
+              IsBusy="_cancelling"
+              OnCancel="() => _orderToCancel = null"
+              OnConfirm="ConfirmCancelAsync" />
+
+@code {
+    private List<OrderModel> _orders = new();
+    private OrderModel? _orderToCancel;
+    private bool _loading = true;
+    private bool _cancelling;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        ApiResult<List<OrderModel>> res = await Api.GetMyOrdersAsync();
+        if (res.Succeeded && res.Data is not null)
+        {
+            _orders = res.Data;
+        }
+        else
+        {
+            _error = res.Message;
+        }
+
+        _loading = false;
+    }
+
+    private void RequestCancel(OrderModel order) => _orderToCancel = order;
+
+    private async Task ConfirmCancelAsync()
+    {
+        if (_orderToCancel is null) return;
+        _cancelling = true;
+
+        ApiResult<OrderModel> res = await Api.CancelOrderAsync(_orderToCancel.Id);
+        if (res.Succeeded && res.Data is not null)
+        {
+            int idx = _orders.FindIndex(o => o.Id == res.Data.Id);
+            if (idx >= 0) _orders[idx] = res.Data;
+            Toast.Success("سفارش با موفقیت لغو شد.");
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در لغو سفارش.");
+        }
+
+        _cancelling = false;
+        _orderToCancel = null;
+    }
+}

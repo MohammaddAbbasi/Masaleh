@@ -1,0 +1,30 @@
+@if (IsOpen)
+{
+    <div class="ms-modal-backdrop" @onclick="OnCancel">
+        <div class="ms-modal-dialog modal-sm-custom" @onclick:stopPropagation="true">
+            <div class="ms-modal-header">
+                <h5 class="mb-0 fw-bold">@Title</h5>
+                <button type="button" class="btn-close" aria-label="بستن" @onclick="OnCancel"></button>
+            </div>
+            <div class="ms-modal-body">
+                <p class="mb-0 text-secondary">@Message</p>
+            </div>
+            <div class="ms-modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3" @onclick="OnCancel" disabled="@IsBusy">انصراف</button>
+                <button type="button" class="btn btn-danger btn-sm px-3" @onclick="OnConfirm" disabled="@IsBusy">
+                    @(IsBusy ? "در حال انجام..." : ConfirmText)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string Title { get; set; } = "تایید عملیات";
+    [Parameter] public string Message { get; set; } = "آیا از انجام این عملیات مطمئن هستید؟";
+    [Parameter] public string ConfirmText { get; set; } = "تایید";
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

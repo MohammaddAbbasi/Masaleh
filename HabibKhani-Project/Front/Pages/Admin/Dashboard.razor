@@ -1,0 +1,208 @@
+@page "/admin"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject ApiClient Api
+
+<PageTitle>داشبورد مدیریت | مصالح حبیب‌خانی</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">📊 داشبورد مدیریت</h1>
+        <p class="text-muted small mb-0">نمای کلی فروش، وضعیت سفارش‌ها و هشدارهای موجودی انبار</p>
+    </div>
+    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="LoadAsync">به‌روزرسانی</button>
+</div>
+
+@if (_loading)
+{
+    <LoadingSpinner />
+}
+else if (_summary is null)
+{
+    <div class="alert alert-warning">@(_error ?? "خطا در دریافت آمار داشبورد.")</div>
+}
+else
+{
+    <!-- KPIs -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="ms-kpi kpi-success">
+                <div class="ms-kpi-label">کل فروش (غیرلغوشده)</div>
+                <div class="ms-kpi-value" style="font-size: 1.15rem;">@FormatHelper.FormatPrice(_summary.TotalRevenue)</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="ms-kpi kpi-info">
+                <div class="ms-kpi-label">کل سفارش‌ها</div>
+                <div class="ms-kpi-value">@FormatHelper.FormatNumber(_summary.TotalOrders)</div>
+                <div class="small text-warning fw-semibold">@FormatHelper.FormatNumber(_summary.PendingOrders) در انتظار بررسی</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="ms-kpi kpi-slate">
+                <div class="ms-kpi-label">محصولات فعال</div>
+                <div class="ms-kpi-value">@FormatHelper.FormatNumber(_summary.TotalProducts)</div>
+                <div class="small text-muted">@FormatHelper.FormatNumber(_summary.LowStockProductsCount) کم‌موجودی · @FormatHelper.FormatNumber(_summary.OutOfStockProductsCount) ناموجود</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="ms-kpi">
+                <div class="ms-kpi-label">کاربران / برآوردها</div>
+                <div class="ms-kpi-value">@FormatHelper.FormatNumber(_summary.TotalUsers)</div>
+                <div class="small text-muted">@FormatHelper.FormatNumber(_summary.TotalEstimations) برآورد ذخیره‌شده</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Low Stock -->
+        <div class="col-lg-6">
+            <div class="ms-card p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 fw-bold mb-0">⚠️ هشدار موجودی انبار</h2>
+                    <a href="/admin/products" class="small text-warning fw-semibold">مدیریت انبار ←</a>
+                </div>
+                @if (_summary.LowStockProducts.Count == 0)
+                {
+                    <p class="small text-success mb-0">موجودی تمام کالاهای فعال در وضعیت مطلوب است.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>محصول</th>
+                                    <th class="text-center">موجودی</th>
+                                    <th class="text-center">حد هشدار</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (ProductSummaryModel p in _summary.LowStockProducts)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="fw-semibold">@p.Name</div>
+                                            <div class="text-muted" style="font-size: 0.75rem;">@p.CategoryName</div>
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="@FormatHelper.GetStockPillClass(p.StockQuantity, p.MinStockAlert)">
+                                                @FormatHelper.FormatNumber(p.StockQuantity)
+                                            </span>
+                                        </td>
+                                        <td class="text-center text-muted">@FormatHelper.FormatNumber(p.MinStockAlert)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Category stats -->
+        <div class="col-lg-6">
+            <div class="ms-card p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 fw-bold mb-0">🗂️ وضعیت دسته‌بندی‌ها</h2>
+                    <a href="/admin/categories" class="small text-warning fw-semibold">مدیریت ←</a>
+                </div>
+                <div class="d-flex flex-column gap-3">
+                    @foreach (CategoryStatModel stat in _summary.CategoryStats)
+                    {
+                        int pct = _maxCategoryProducts > 0 ? (int)Math.Round((double)stat.ProductCount / _maxCategoryProducts * 100) : 0;
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-semibold">@stat.CategoryName</span>
+                                <span class="text-muted">@FormatHelper.FormatNumber(stat.ProductCount) کالا · موجودی: @FormatHelper.FormatNumber(stat.TotalStock)</span>
+                            </div>
+                            <div class="progress" style="height: 8px;">
+                                <div class="progress-bar bg-warning" style="width: @(pct)%;"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent orders -->
+        <div class="col-12">
+            <div class="ms-card p-3">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 fw-bold mb-0">🧾 آخرین سفارش‌ها</h2>
+                    <a href="/admin/orders" class="small text-warning fw-semibold">مشاهده همه ←</a>
+                </div>
+                @if (_summary.RecentOrders.Count == 0)
+                {
+                    <p class="small text-muted mb-0">هنوز سفارشی ثبت نشده است.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover table-sm align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>شماره سفارش</th>
+                                    <th>مشتری</th>
+                                    <th>تعداد اقلام</th>
+                                    <th>مبلغ کل</th>
+                                    <th>وضعیت</th>
+                                    <th>تاریخ</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (OrderModel o in _summary.RecentOrders)
+                                {
+                                    <tr>
+                                        <td class="fw-bold dir-ltr">@o.OrderNumber</td>
+                                        <td>@o.CustomerName</td>
+                                        <td>@FormatHelper.FormatNumber(o.Items.Count) قلم</td>
+                                        <td class="fw-semibold">@FormatHelper.FormatPrice(o.TotalAmount)</td>
+                                        <td>
+                                            <span class="@FormatHelper.GetOrderStatusPillClass(o.Status)">
+                                                @FormatHelper.GetOrderStatusLabel(o.Status)
+                                            </span>
+                                        </td>
+                                        <td class="text-muted">@FormatHelper.FormatShamsiDate(o.CreatedAt)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardSummaryModel? _summary;
+    private int _maxCategoryProducts;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        ApiResult<DashboardSummaryModel> res = await Api.GetDashboardSummaryAsync();
+        if (res.Succeeded && res.Data is not null)
+        {
+            _summary = res.Data;
+            _maxCategoryProducts = _summary.CategoryStats.Count > 0
+                ? _summary.CategoryStats.Max(c => c.ProductCount)
+                : 0;
+        }
+        else
+        {
+            _error = res.Message;
+        }
+
+        _loading = false;
+    }
+}

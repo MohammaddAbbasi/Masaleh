@@ -1,0 +1,42 @@
+@if (TotalPages > 1)
+{
+    <nav aria-label="صفحه‌بندی" class="mt-4 d-flex justify-content-center">
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item @(CurrentPage <= 1 ? "disabled" : "")">
+                <button type="button" class="page-link" @onclick="() => ChangePageAsync(CurrentPage - 1)" disabled="@(CurrentPage <= 1)">
+                    قبلی
+                </button>
+            </li>
+            @for (int p = 1; p <= TotalPages; p++)
+            {
+                int pageNumber = p;
+                <li class="page-item @(pageNumber == CurrentPage ? "active" : "")">
+                    <button type="button" class="page-link" @onclick="() => ChangePageAsync(pageNumber)">
+                        @FormatHelper.FormatNumber(pageNumber)
+                    </button>
+                </li>
+            }
+            <li class="page-item @(CurrentPage >= TotalPages ? "disabled" : "")">
+                <button type="button" class="page-link" @onclick="() => ChangePageAsync(CurrentPage + 1)" disabled="@(CurrentPage >= TotalPages)">
+                    بعدی
+                </button>
+            </li>
+        </ul>
+    </nav>
+}
+
+@code {
+    [Parameter] public int CurrentPage { get; set; } = 1;
+    [Parameter] public int TotalPages { get; set; }
+    [Parameter] public EventCallback<int> OnPageChanged { get; set; }
+
+    private async Task ChangePageAsync(int page)
+    {
+        if (page < 1 || page > TotalPages || page == CurrentPage)
+        {
+            return;
+        }
+
+        await OnPageChanged.InvokeAsync(page);
+    }
+}

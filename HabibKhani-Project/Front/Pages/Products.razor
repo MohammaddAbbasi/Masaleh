@@ -1,0 +1,228 @@
+@page "/products"
+@inject ApiClient Api
+@inject IJSRuntime Js
+
+<PageTitle>محصولات و مصالح ساختمانی | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">کاتالوگ مصالح ساختمانی</h1>
+            <p class="text-muted small mb-0">جست‌وجو، فیلتر بر اساس دسته‌بندی، برند و بازه قیمت</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <label class="small text-muted text-nowrap" for="sortSelect">مرتب‌سازی:</label>
+            <select id="sortSelect" class="form-select form-select-sm" style="min-width: 170px;" value="@_query.SortBy" @onchange="OnSortChangedAsync">
+                <option value="newest">منتخب و جدیدترین</option>
+                <option value="price_asc">ارزان‌ترین</option>
+                <option value="price_desc">گران‌ترین</option>
+                <option value="stock_desc">بیشترین موجودی</option>
+                <option value="name_asc">بر اساس نام (الف تا ی)</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Filters -->
+        <aside class="col-lg-3">
+            <div class="ms-card p-3 sticky-lg-top" style="top: 86px;">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 fw-bold mb-0">فیلترها</h2>
+                    <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-danger" @onclick="ResetFiltersAsync">
+                        پاک‌کردن همه
+                    </button>
+                </div>
+
+                <form @onsubmit="ApplyFiltersAsync" @onsubmit:preventDefault="true" class="d-flex flex-column gap-3">
+                    <div>
+                        <label class="form-label small fw-semibold" for="searchInput">جست‌وجو</label>
+                        <input id="searchInput" type="text" class="form-control form-control-sm" placeholder="نام، برند یا کد کالا..." @bind="_query.Search" />
+                    </div>
+
+                    <div>
+                        <label class="form-label small fw-semibold" for="catSelect">دسته‌بندی</label>
+                        <select id="catSelect" class="form-select form-select-sm" @bind="_query.CategoryId">
+                            <option value="">همه دسته‌بندی‌ها</option>
+                            @foreach (CategoryModel cat in _categories)
+                            {
+                                <option value="@cat.Id">@cat.Name (@FormatHelper.FormatNumber(cat.ProductCount))</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="form-label small fw-semibold" for="brandSelect">برند</label>
+                        <select id="brandSelect" class="form-select form-select-sm" @bind="_query.Brand">
+                            <option value="">همه برندها</option>
+                            @foreach (string brand in _brands)
+                            {
+                                <option value="@brand">@brand</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold" for="minPrice">حداقل قیمت</label>
+                            <input id="minPrice" type="number" min="0" step="1000" class="form-control form-control-sm" placeholder="تومان" @bind="_query.MinPrice" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold" for="maxPrice">حداکثر قیمت</label>
+                            <input id="maxPrice" type="number" min="0" step="1000" class="form-control form-control-sm" placeholder="تومان" @bind="_query.MaxPrice" />
+                        </div>
+                    </div>
+
+                    <div class="form-check">
+                        <input id="inStockCheck" type="checkbox" class="form-check-input" @bind="_inStockOnly" />
+                        <label class="form-check-label small" for="inStockCheck">فقط کالاهای موجود در انبار</label>
+                    </div>
+
+                    <button type="submit" class="btn btn-slate btn-sm w-100">اعمال فیلترها</button>
+                </form>
+            </div>
+        </aside>
+
+        <!-- Product grid -->
+        <section class="col-lg-9">
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <div class="alert alert-warning d-flex justify-content-between align-items-center">
+                    <span>⚠️ @_error</span>
+                    <button type="button" class="btn btn-sm btn-slate" @onclick="LoadProductsAsync">تلاش مجدد</button>
+                </div>
+            }
+            else if (_loading)
+            {
+                <LoadingSpinner />
+            }
+            else if (_result.Items.Count == 0)
+            {
+                <EmptyState Icon="🔍" Title="محصولی با این فیلترها یافت نشد" Description="عبارت جست‌وجو یا محدوده فیلترها را تغییر دهید.">
+                    <button type="button" class="btn btn-amber btn-sm px-4" @onclick="ResetFiltersAsync">نمایش همه محصولات</button>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="small text-muted mb-3">
+                    نمایش <strong class="text-dark">@FormatHelper.FormatNumber(_result.Items.Count)</strong> از
+                    <strong class="text-dark">@FormatHelper.FormatNumber(_result.TotalCount)</strong> محصول
+                </div>
+
+                <div class="row g-3">
+                    @foreach (ProductSummaryModel product in _result.Items)
+                    {
+                        <div class="col-12 col-sm-6 col-xl-4">
+                            <ProductCard Product="product" />
+                        </div>
+                    }
+                </div>
+
+                <Pagination CurrentPage="_result.Page" TotalPages="_result.TotalPages" OnPageChanged="OnPageChangedAsync" />
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "categoryId")] public int? QueryCategoryId { get; set; }
+    [SupplyParameterFromQuery(Name = "search")] public string? QuerySearch { get; set; }
+
+    private readonly ProductQuery _query = new() { PageSize = 9 };
+    private bool _inStockOnly;
+    private int? _appliedQueryCat;
+    private string? _appliedQuerySearch;
+    private bool _initialized;
+
+    private List<CategoryModel> _categories = new();
+    private List<string> _brands = new();
+    private PagedResult<ProductSummaryModel> _result = new();
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ApiResult<List<CategoryModel>> catRes = await Api.GetCategoriesAsync();
+        if (catRes.Succeeded && catRes.Data is not null)
+        {
+            _categories = catRes.Data;
+        }
+
+        ApiResult<List<string>> brandRes = await Api.GetBrandsAsync();
+        if (brandRes.Succeeded && brandRes.Data is not null)
+        {
+            _brands = brandRes.Data;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        bool queryChanged = !_initialized ||
+                            _appliedQueryCat != QueryCategoryId ||
+                            !string.Equals(_appliedQuerySearch, QuerySearch, StringComparison.Ordinal);
+
+        if (queryChanged)
+        {
+            _appliedQueryCat = QueryCategoryId;
+            _appliedQuerySearch = QuerySearch;
+            _query.CategoryId = QueryCategoryId;
+            _query.Search = QuerySearch;
+            _query.Page = 1;
+            _initialized = true;
+            await LoadProductsAsync();
+        }
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        _query.Page = 1;
+        _query.InStockOnly = _inStockOnly ? true : null;
+        await LoadProductsAsync();
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _query.Search = null;
+        _query.CategoryId = null;
+        _query.Brand = null;
+        _query.MinPrice = null;
+        _query.MaxPrice = null;
+        _query.InStockOnly = null;
+        _query.SortBy = "newest";
+        _query.Page = 1;
+        _inStockOnly = false;
+        await LoadProductsAsync();
+    }
+
+    private async Task OnSortChangedAsync(ChangeEventArgs e)
+    {
+        _query.SortBy = e.Value?.ToString() ?? "newest";
+        _query.Page = 1;
+        await LoadProductsAsync();
+    }
+
+    private async Task OnPageChangedAsync(int page)
+    {
+        _query.Page = page;
+        await LoadProductsAsync();
+        await Js.InvokeVoidAsync("masalehUi.scrollToTop");
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        ApiResult<PagedResult<ProductSummaryModel>> res = await Api.SearchProductsAsync(_query);
+        if (res.Succeeded && res.Data is not null)
+        {
+            _result = res.Data;
+        }
+        else
+        {
+            _error = res.Message;
+            _result = new PagedResult<ProductSummaryModel>();
+        }
+
+        _loading = false;
+    }
+}

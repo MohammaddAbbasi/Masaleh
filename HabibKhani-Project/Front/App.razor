@@ -1,0 +1,67 @@
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                <Authorizing>
+                    <div class="container py-5 text-center">
+                        <LoadingSpinner Text="در حال بررسی سطح دسترسی..." />
+                    </div>
+                </Authorizing>
+                <NotAuthorized>
+                    @if (context.User.Identity?.IsAuthenticated == true)
+                    {
+                        <div class="container py-5">
+                            <div class="ms-card p-5 text-center mx-auto" style="max-width: 520px;">
+                                <div class="display-5 mb-3">⛔</div>
+                                <h2 class="h4 fw-bold mb-2">عدم دسترسی به این بخش</h2>
+                                <p class="text-muted mb-4">حساب کاربری شما مجوز مشاهده این صفحه را ندارد. برای ورود به پنل مدیریت باید با حساب مدیر وارد شوید.</p>
+                                <a href="/" class="btn btn-slate px-4">بازگشت به صفحه اصلی</a>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="container py-5">
+                            <div class="ms-card p-5 text-center mx-auto" style="max-width: 520px;">
+                                <div class="display-5 mb-3">🔐</div>
+                                <h2 class="h4 fw-bold mb-2">نیاز به ورود به حساب کاربری</h2>
+                                <p class="text-muted mb-4">برای مشاهده و استفاده از این بخش، ابتدا وارد حساب کاربری خود شوید یا ثبت‌نام کنید.</p>
+                                <div class="d-flex justify-content-center gap-2">
+                                    <a href="@GetLoginUrl()" class="btn btn-amber px-4">ورود به حساب</a>
+                                    <a href="/register" class="btn btn-outline-secondary px-4">ثبت‌نام</a>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </NotAuthorized>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <PageTitle>صفحه یافت نشد | مصالح حبیب‌خانی</PageTitle>
+            <LayoutView Layout="@typeof(MainLayout)">
+                <div class="container py-5">
+                    <div class="ms-card p-5 text-center mx-auto" style="max-width: 520px;">
+                        <div class="display-4 fw-bold text-warning mb-2">۴۰۴</div>
+                        <h1 class="h4 fw-bold mb-2">صفحه مورد نظر یافت نشد</h1>
+                        <p class="text-muted mb-4">نشانی واردشده ممکن است تغییر کرده یا حذف شده باشد.</p>
+                        <div class="d-flex justify-content-center gap-2">
+                            <a href="/" class="btn btn-slate px-4">صفحه اصلی</a>
+                            <a href="/products" class="btn btn-outline-amber px-4">مشاهده مصالح</a>
+                        </div>
+                    </div>
+                </div>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private string GetLoginUrl()
+    {
+        string relative = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        return $"/login?returnUrl={Uri.EscapeDataString(relative)}";
+    }
+}

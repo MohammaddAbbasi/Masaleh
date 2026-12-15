@@ -1,0 +1,19 @@
+<div class="ms-card p-5 text-center">
+    <div class="display-5 mb-3">@Icon</div>
+    <h3 class="h5 fw-bold mb-2">@Title</h3>
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <p class="text-muted small mb-4">@Description</p>
+    }
+    @if (ChildContent is not null)
+    {
+        <div>@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "📦";
+    [Parameter] public string Title { get; set; } = "موردی یافت نشد";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

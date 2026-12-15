@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280" role="img" aria-label="BRK-SF10">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#ffedd5"/>
+    </linearGradient>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#000" stop-opacity="0.0"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0.14"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="280" rx="16" fill="url(#bg)"/>
+  <circle cx="340" cy="48" r="72" fill="#c2410c" fill-opacity="0.08"/>
+  <circle cx="56" cy="240" r="64" fill="#c2410c" fill-opacity="0.07"/>
+  <ellipse cx="200" cy="224" rx="112" ry="16" fill="#0f172a" fill-opacity="0.12"/>
+  
+  <g>
+    <polygon points="108,98 256,98 292,74 144,74" fill="#fb923c"/>
+    <polygon points="256,98 292,74 292,190 256,214" fill="#9a3412"/>
+    <rect x="108" y="98" width="148" height="116" rx="4" fill="#ea580c"/>
+    <rect x="128" y="114" width="26" height="18" rx="3" fill="#451a03" opacity="0.62"/><rect x="170" y="114" width="26" height="18" rx="3" fill="#451a03" opacity="0.62"/><rect x="212" y="114" width="26" height="18" rx="3" fill="#451a03" opacity="0.62"/><rect x="128" y="144" width="26" height="18" rx="3" fill="#451a03" opacity="0.62"/><rect x="170" y="144" width="26" height="18" rx="3" fill="#451a03" opacity="0.62"/><rect x="212" y="144" width="26" height="18" rx="3" fill="#451a03" opacity="0.62"/>
+  </g>
+  <rect x="20" y="18" width="96" height="28" rx="14" fill="#ffffff" fill-opacity="0.9"/>
+  <text x="68" y="37" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="11" font-weight="700" fill="#1e293b">BRK-SF10</text>
+  <rect x="276" y="18" width="104" height="28" rx="14" fill="#c2410c" fill-opacity="0.16"/>
+  <text x="328" y="37" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="11" font-weight="700" fill="#c2410c">10 CM</text>
+</svg>

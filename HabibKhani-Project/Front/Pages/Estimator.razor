@@ -1,0 +1,476 @@
+@page "/estimator"
+@inject ApiClient Api
+@inject CartService Cart
+@inject JwtAuthStateProvider AuthProvider
+@inject ToastService Toast
+@inject IJSRuntime Js
+
+<PageTitle>برآوردگر مقدار مصالح ساختمانی | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4 d-print-none">
+        <div>
+            <h1 class="h3 fw-bold mb-1">📐 ابزار برآورد مقدار مصالح موردنیاز</h1>
+            <p class="text-muted small mb-0">تخمین تقریبی میزان مصالح و هزینه بر اساس نوع عملیات ساختمانی و متراژ/حجم</p>
+        </div>
+        @if (_result is not null)
+        {
+            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="PrintAsync">🖨️ چاپ / ذخیره PDF</button>
+        }
+    </div>
+
+    @if (_loadingOps)
+    {
+        <LoadingSpinner />
+    }
+    else if (!string.IsNullOrWhiteSpace(_loadError))
+    {
+        <div class="alert alert-warning">@_loadError</div>
+    }
+    else
+    {
+        <div class="row g-4">
+            <!-- Input Form -->
+            <div class="col-lg-5 d-print-none">
+                <div class="ms-card p-4">
+                    <h2 class="h6 fw-bold mb-3">مشخصات عملیات ساختمانی</h2>
+
+                    <EditForm Model="_request" OnValidSubmit="CalculateAsync" class="d-flex flex-column gap-3">
+                        <DataAnnotationsValidator />
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="projTitle">عنوان پروژه / بخش (اختیاری)</label>
+                            <input id="projTitle" type="text" class="form-control" placeholder="مثلاً: دیوارچینی طبقه اول" @bind="_request.ProjectTitle" />
+                        </div>
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="opSelect">نوع عملیات ساختمانی</label>
+                            <select id="opSelect" class="form-select" value="@_request.OperationCode" @onchange="OnOperationChanged">
+                                @foreach (EstimationOperationModel op in _operations)
+                                {
+                                    <option value="@op.OperationCode">@op.OperationTitle</option>
+                                }
+                            </select>
+                        </div>
+
+                        @if (SelectedOperation is not null && SelectedOperation.Variants.Count > 0)
+                        {
+                            <div>
+                                <label class="form-label small fw-semibold" for="varSelect">زیرنوع / ضخامت / عیار</label>
+                                <select id="varSelect" class="form-select" value="@_request.VariantKey" @onchange="OnVariantChanged">
+                                    @foreach (EstimationVariantModel v in SelectedOperation.Variants)
+                                    {
+                                        <option value="@v.VariantKey">@v.VariantLabel</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+
+                        @if (SelectedOperation?.BaseInputUnit == "m3")
+                        {
+                            <div class="form-check form-switch">
+                                <input id="volSwitch" type="checkbox" class="form-check-input" @bind="_request.CalculateVolumeFromArea" />
+                                <label class="form-check-label small" for="volSwitch">محاسبه حجم از روی متراژ × ضخامت (سانتی‌متر)</label>
+                            </div>
+                        }
+
+                        <div class="row g-2">
+                            <div class="@(ShowThicknessInput ? "col-6" : "col-12")">
+                                <label class="form-label small fw-semibold" for="areaInput">@GetAreaLabel()</label>
+                                <InputNumber id="areaInput" class="form-control" step="0.5" @bind-Value="_request.AreaOrVolume" />
+                                <ValidationMessage For="() => _request.AreaOrVolume" />
+                            </div>
+
+                            @if (ShowThicknessInput)
+                            {
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold" for="thickInput">ضخامت (سانتی‌متر)</label>
+                                    <InputNumber id="thickInput" class="form-control" step="0.5" @bind-Value="_request.ThicknessCm" />
+                                    <ValidationMessage For="() => _request.ThicknessCm" />
+                                </div>
+                            }
+                        </div>
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="wasteInput">درصد پرت مصالح (٪)</label>
+                            <InputNumber id="wasteInput" class="form-control" step="1" @bind-Value="_request.WastePercent" />
+                            <div class="form-text small">مقدار پیشنهادی این عملیات: @FormatHelper.FormatDecimal(CurrentDefaultWaste)٪</div>
+                            <ValidationMessage For="() => _request.WastePercent" />
+                        </div>
+
+                        @if (SelectedOperation?.SupportsRebarOption == true)
+                        {
+                            <div class="form-check">
+                                <input id="rebarCheck" type="checkbox" class="form-check-input" @bind="_request.IncludeRebar" />
+                                <label class="form-check-label small" for="rebarCheck">افزودن تخمین تقریبی میلگرد ۱۴ (بتن مسلح)</label>
+                            </div>
+                        }
+
+                        @if (_isAuthenticated)
+                        {
+                            <div class="form-check">
+                                <input id="saveCheck" type="checkbox" class="form-check-input" @bind="_request.SaveToHistory" />
+                                <label class="form-check-label small" for="saveCheck">ذخیره این برآورد در سوابق حساب کاربری</label>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="small text-muted">
+                                برای ذخیره سوابق برآوردها، <a href="/login?returnUrl=/estimator" class="text-warning fw-semibold">وارد حساب کاربری</a> شوید.
+                            </div>
+                        }
+
+                        <button type="submit" class="btn btn-amber py-2 w-100" disabled="@_calculating">
+                            @(_calculating ? "در حال محاسبه..." : "محاسبه مقدار مصالح")
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+
+            <!-- Output -->
+            <div class="col-lg-7">
+                @if (_result is null)
+                {
+                    <div class="ms-card p-5 text-center h-100 d-flex flex-column justify-content-center align-items-center">
+                        <div class="display-4 mb-3">🧮</div>
+                        <h2 class="h5 fw-bold mb-2">آماده محاسبه برآورد</h2>
+                        <p class="text-muted small mb-0" style="max-width: 380px;">
+                            مشخصات عملیات ساختمانی را از فرم کنار وارد کرده و روی «محاسبه مقدار مصالح» کلیک کنید تا
+                            جدول کامل مقادیر و برآورد هزینه نمایش داده شود.
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <div class="ms-card p-4">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 pb-3 mb-3 border-bottom">
+                            <div>
+                                <div class="small text-muted">گزارش برآورد مصالح — مصالح حبیب‌خانی</div>
+                                <h2 class="h5 fw-bold mb-1">@_result.ProjectTitle</h2>
+                                <div class="small text-secondary">
+                                    @_result.OperationTitle · @_result.VariantLabel
+                                    · ورودی: <strong>@FormatHelper.FormatDecimal(_result.InputQuantity) @FormatHelper.GetInputUnitLabel(_result.InputUnit)</strong>
+                                    @if (_result.ThicknessCm.HasValue)
+                                    {
+                                        <span> · ضخامت: <strong>@FormatHelper.FormatDecimal(_result.ThicknessCm.Value) سانتی‌متر</strong></span>
+                                    }
+                                    · پرت: <strong>@FormatHelper.FormatDecimal(_result.WastePercent)٪</strong>
+                                </div>
+                            </div>
+                            <div class="text-start">
+                                <div class="small text-muted">برآورد هزینه کل</div>
+                                <div class="h4 fw-bold text-success mb-0">@FormatHelper.FormatPrice(_result.EstimatedTotalCost)</div>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table align-middle mb-3">
+                                <thead class="table-light">
+                                    <tr class="small">
+                                        <th>مصالح</th>
+                                        <th class="text-center">مقدار خالص</th>
+                                        <th class="text-center">با احتساب پرت</th>
+                                        <th class="text-center">تعداد پیشنهادی</th>
+                                        <th class="text-end">برآورد هزینه</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (EstimatedMaterialItemModel item in _result.Materials)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold">@item.MaterialName</div>
+                                                @if (item.ProductId.HasValue)
+                                                {
+                                                    <a href="/products/@item.ProductId" class="small text-warning d-print-none">
+                                                        مشاهده کالای پیشنهادی در فروشگاه ↗
+                                                    </a>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                                {
+                                                    <div class="small text-muted">@item.Notes</div>
+                                                }
+                                            </td>
+                                            <td class="text-center small">@FormatHelper.FormatDecimal(item.NetQuantity) @item.Unit</td>
+                                            <td class="text-center small">@FormatHelper.FormatDecimal(item.QuantityWithWaste) @item.Unit</td>
+                                            <td class="text-center">
+                                                <span class="badge text-bg-dark">
+                                                    @FormatHelper.FormatNumber(item.RecommendedOrderQuantity) @item.Unit
+                                                </span>
+                                            </td>
+                                            <td class="text-end small fw-semibold">
+                                                @(item.EstimatedCost.HasValue ? FormatHelper.FormatPrice(item.EstimatedCost.Value) : "—")
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 d-print-none">
+                            <button type="button" class="btn btn-amber" @onclick="AddAllToCartAsync">
+                                🛒 افزودن همه مصالح قابل خرید به سبد
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="PrintAsync">
+                                🖨️ چاپ گزارش
+                            </button>
+                        </div>
+
+                        <div class="alert alert-light border small text-muted mt-3 mb-0">
+                            ℹ️ @_result.Disclaimer
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Saved history -->
+        @if (_isAuthenticated)
+        {
+            <section class="mt-5 d-print-none">
+                <h2 class="h5 fw-bold mb-3">سوابق برآوردهای ذخیره‌شده شما</h2>
+                @if (_history.Count == 0)
+                {
+                    <div class="ms-card p-4 small text-muted text-center">
+                        هنوز برآوردی ذخیره نکرده‌اید. هنگام محاسبه، گزینه «ذخیره این برآورد» را فعال کنید.
+                    </div>
+                }
+                else
+                {
+                    <div class="ms-card overflow-hidden">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light small">
+                                    <tr>
+                                        <th>عنوان</th>
+                                        <th>عملیات</th>
+                                        <th>مقدار</th>
+                                        <th>پرت</th>
+                                        <th>برآورد هزینه</th>
+                                        <th>تاریخ</th>
+                                        <th class="text-end">عملیات</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="small">
+                                    @foreach (EstimationRecordModel rec in _history)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@rec.ProjectTitle</td>
+                                            <td>@rec.OperationTitle (@rec.VariantLabel)</td>
+                                            <td>@FormatHelper.FormatDecimal(rec.AreaOrVolume) @FormatHelper.GetInputUnitLabel(rec.InputUnit)</td>
+                                            <td>@FormatHelper.FormatDecimal(rec.WastePercent)٪</td>
+                                            <td class="fw-semibold">@FormatHelper.FormatPrice(rec.EstimatedTotalCost)</td>
+                                            <td class="text-muted">@FormatHelper.FormatShamsiDate(rec.CreatedAt)</td>
+                                            <td class="text-end text-nowrap">
+                                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => ShowRecord(rec)">نمایش</button>
+                                                <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => DeleteRecordAsync(rec.Id)">حذف</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private List<EstimationOperationModel> _operations = new();
+    private List<EstimationRecordModel> _history = new();
+    private readonly EstimateRequest _request = new() { AreaOrVolume = 40m, SaveToHistory = true };
+    private EstimateResponse? _result;
+    private bool _loadingOps = true;
+    private bool _calculating;
+    private bool _isAuthenticated;
+    private string? _loadError;
+
+    private EstimationOperationModel? SelectedOperation =>
+        _operations.FirstOrDefault(o => o.OperationCode == _request.OperationCode);
+
+    private bool ShowThicknessInput =>
+        SelectedOperation is not null &&
+        (SelectedOperation.ScalesWithThickness || (SelectedOperation.BaseInputUnit == "m3" && _request.CalculateVolumeFromArea));
+
+    private decimal CurrentDefaultWaste
+    {
+        get
+        {
+            EstimationVariantModel? variant = SelectedOperation?.Variants.FirstOrDefault(v => v.VariantKey == _request.VariantKey);
+            return variant?.DefaultWastePercent ?? SelectedOperation?.DefaultWastePercent ?? 5m;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isAuthenticated = await AuthProvider.IsAuthenticatedAsync();
+
+        ApiResult<List<EstimationOperationModel>> opRes = await Api.GetEstimationOperationsAsync();
+        if (opRes.Succeeded && opRes.Data is not null && opRes.Data.Count > 0)
+        {
+            _operations = opRes.Data;
+            SelectOperation(_operations[0]);
+        }
+        else
+        {
+            _loadError = opRes.Message ?? "خطا در بارگذاری عملیات برآورد.";
+        }
+
+        if (_isAuthenticated)
+        {
+            await LoadHistoryAsync();
+        }
+
+        _loadingOps = false;
+    }
+
+    private void SelectOperation(EstimationOperationModel op)
+    {
+        _request.OperationCode = op.OperationCode;
+        EstimationVariantModel? firstVariant = op.Variants.FirstOrDefault();
+        _request.VariantKey = firstVariant?.VariantKey ?? string.Empty;
+        _request.WastePercent = firstVariant?.DefaultWastePercent ?? op.DefaultWastePercent;
+        _request.ThicknessCm = op.DefaultThicknessCm;
+        _request.CalculateVolumeFromArea = false;
+        _request.IncludeRebar = false;
+        _request.AreaOrVolume = op.BaseInputUnit == "m3" ? 10m : 40m;
+    }
+
+    private void OnOperationChanged(ChangeEventArgs e)
+    {
+        string? code = e.Value?.ToString();
+        EstimationOperationModel? op = _operations.FirstOrDefault(o => o.OperationCode == code);
+        if (op is not null)
+        {
+            SelectOperation(op);
+        }
+    }
+
+    private void OnVariantChanged(ChangeEventArgs e)
+    {
+        string? key = e.Value?.ToString();
+        _request.VariantKey = key ?? string.Empty;
+        _request.WastePercent = CurrentDefaultWaste;
+    }
+
+    private string GetAreaLabel()
+    {
+        if (SelectedOperation?.BaseInputUnit == "m3" && !_request.CalculateVolumeFromArea)
+        {
+            return "حجم بتن (متر مکعب)";
+        }
+
+        return "متراژ سطح (متر مربع)";
+    }
+
+    private async Task CalculateAsync()
+    {
+        _calculating = true;
+        ApiResult<EstimateResponse> res = await Api.CalculateEstimateAsync(_request);
+        if (res.Succeeded && res.Data is not null)
+        {
+            _result = res.Data;
+            Toast.Success("برآورد مصالح با موفقیت محاسبه شد.");
+            if (_result.SavedRecordId.HasValue)
+            {
+                await LoadHistoryAsync();
+            }
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در محاسبه برآورد.");
+        }
+
+        _calculating = false;
+    }
+
+    private async Task AddAllToCartAsync()
+    {
+        if (_result is null)
+        {
+            return;
+        }
+
+        int addedCount = 0;
+        int skippedCount = 0;
+
+        foreach (EstimatedMaterialItemModel item in _result.Materials.Where(m => m.ProductId.HasValue && m.UnitPrice.HasValue))
+        {
+            int stock = item.AvailableStock ?? 0;
+            if (stock <= 0)
+            {
+                skippedCount++;
+                continue;
+            }
+
+            bool ok = await Cart.AddRawAsync(
+                item.ProductId!.Value,
+                string.Empty,
+                item.ProductName ?? item.MaterialName,
+                item.Unit,
+                item.UnitPrice!.Value,
+                stock,
+                null,
+                item.RecommendedOrderQuantity);
+
+            if (ok) addedCount++;
+        }
+
+        if (addedCount > 0)
+        {
+            Toast.Success($"{FormatHelper.FormatNumber(addedCount)} قلم مصالح به سبد خرید اضافه شد.");
+        }
+
+        if (skippedCount > 0)
+        {
+            Toast.Info($"{FormatHelper.FormatNumber(skippedCount)} قلم به دلیل ناموجودی اضافه نشد.");
+        }
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        ApiResult<List<EstimationRecordModel>> res = await Api.GetEstimationHistoryAsync();
+        if (res.Succeeded && res.Data is not null)
+        {
+            _history = res.Data;
+        }
+    }
+
+    private void ShowRecord(EstimationRecordModel rec)
+    {
+        _result = new EstimateResponse
+        {
+            SavedRecordId = rec.Id,
+            ProjectTitle = rec.ProjectTitle,
+            OperationCode = rec.OperationCode,
+            OperationTitle = rec.OperationTitle,
+            VariantLabel = rec.VariantLabel,
+            InputQuantity = rec.AreaOrVolume,
+            InputUnit = rec.InputUnit,
+            EffectiveQuantity = rec.AreaOrVolume,
+            ThicknessCm = rec.ThicknessCm,
+            WastePercent = rec.WastePercent,
+            EstimatedTotalCost = rec.EstimatedTotalCost,
+            Materials = rec.Materials,
+            Disclaimer = "نمایش از سوابق ذخیره‌شده — قیمت‌های فعلی ممکن است تغییر کرده باشند."
+        };
+    }
+
+    private async Task DeleteRecordAsync(int id)
+    {
+        ApiResult res = await Api.DeleteEstimationHistoryAsync(id);
+        if (res.Succeeded)
+        {
+            Toast.Info("سابقه برآورد حذف شد.");
+            _history.RemoveAll(r => r.Id == id);
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در حذف سابقه.");
+        }
+    }
+
+    private Task PrintAsync() => Js.InvokeVoidAsync("masalehUi.printPage").AsTask();
+}

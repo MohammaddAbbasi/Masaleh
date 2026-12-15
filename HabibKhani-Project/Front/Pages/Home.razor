@@ -1,0 +1,271 @@
+@page "/"
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>مصالح حبیب‌خانی | سامانه فروش، مدیریت و برآورد مصالح ساختمانی</PageTitle>
+
+<div class="container py-4">
+    <!-- Hero -->
+    <section class="ms-hero mb-5">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-7">
+                <span class="ms-hero-pill mb-3">🏗️ تامین مطمئن و هوشمند مصالح پروژه</span>
+                <h1 class="ms-hero-title mb-3">
+                    بررسی، <span style="color: #fbbf24;">برآورد دقیق</span> و خرید آنلاین مصالح ساختمانی
+                </h1>
+                <p class="mb-4" style="color: #cbd5e1; line-height: 1.9; max-width: 600px;">
+                    در سامانه مصالح حبیب‌خانی، مشخصات فنی و قیمت مصالح را مقایسه کنید، مقدار تقریبی سیمان،
+                    آجر، بلوک، شن و ماسه، گچ و سرامیک موردنیاز پروژه خود را محاسبه نمایید و سفارش خود را یک‌جا ثبت کنید.
+                </p>
+
+                <form class="d-flex gap-2 mb-4" style="max-width: 520px;" @onsubmit="SubmitSearch" @onsubmit:preventDefault="true">
+                    <input type="text"
+                           class="form-control form-control-lg border-0"
+                           placeholder="جست‌وجوی سیمان، آجر سفال، میلگرد، سرامیک..."
+                           @bind="_searchText" />
+                    <button type="submit" class="btn btn-amber btn-lg px-4 text-nowrap">جست‌وجو</button>
+                </form>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="/products" class="btn btn-amber px-4 py-2">مشاهده همه مصالح</a>
+                    <a href="/estimator" class="btn btn-outline-light px-4 py-2">📐 محاسبه برآورد مصالح</a>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="row g-3">
+                    <div class="col-6">
+                        <div class="ms-hero-stat">
+                            <div class="ms-hero-stat-num">@FormatHelper.FormatNumber(_totalProducts > 0 ? _totalProducts : 18)+</div>
+                            <div class="ms-hero-stat-lbl">کالای تخصصی و استاندارد</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="ms-hero-stat">
+                            <div class="ms-hero-stat-num">@FormatHelper.FormatNumber(_categories.Count > 0 ? _categories.Count : 6)</div>
+                            <div class="ms-hero-stat-lbl">گروه اصلی مصالح</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="ms-hero-stat">
+                            <div class="ms-hero-stat-num">۶ نوع</div>
+                            <div class="ms-hero-stat-lbl">عملیات برآورد مهندسی</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="ms-hero-stat">
+                            <div class="ms-hero-stat-num">تا ۴ کالا</div>
+                            <div class="ms-hero-stat-lbl">مقایسه هم‌زمان مشخصات</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <span>⚠️ @_error</span>
+            <button type="button" class="btn btn-sm btn-slate" @onclick="LoadAsync">تلاش مجدد</button>
+        </div>
+    }
+
+    <!-- Categories -->
+    <section class="mb-5">
+        <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+            <div>
+                <h2 class="ms-section-title">دسته‌بندی مصالح ساختمانی</h2>
+                <p class="ms-section-sub">دسترسی سریع به گروه‌های اصلی از سفت‌کاری تا نازک‌کاری</p>
+            </div>
+            <a href="/products" class="btn btn-outline-amber btn-sm">مشاهده کامل کاتالوگ ←</a>
+        </div>
+
+        @if (_loading)
+        {
+            <LoadingSpinner />
+        }
+        else if (_categories.Count > 0)
+        {
+            <div class="row g-3">
+                @foreach (CategoryModel cat in _categories)
+                {
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <a href="/products?categoryId=@cat.Id" class="ms-cat-card">
+                            <div class="ms-cat-icon">@FormatHelper.GetCategorySymbol(cat.IconName)</div>
+                            <div class="fw-bold text-dark mt-1">@cat.Name</div>
+                            <div class="small text-muted mt-auto">@FormatHelper.FormatNumber(cat.ProductCount) محصول</div>
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    <!-- Featured products -->
+    <section class="mb-5">
+        <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+            <div>
+                <h2 class="ms-section-title">محصولات منتخب</h2>
+                <p class="ms-section-sub">پرمصرف‌ترین مصالح با مشخصات فنی کامل و قیمت به‌روز</p>
+            </div>
+            <a href="/products" class="btn btn-outline-amber btn-sm">همه محصولات ←</a>
+        </div>
+
+        @if (_loading)
+        {
+            <LoadingSpinner />
+        }
+        else if (_featuredProducts.Count > 0)
+        {
+            <div class="row g-3">
+                @foreach (ProductSummaryModel product in _featuredProducts)
+                {
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <ProductCard Product="product" />
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    <!-- Estimator Callout -->
+    <section class="ms-estimator-banner mb-5">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-7">
+                <span class="ms-pill ms-pill-warning bg-white mb-2">ویژگی کلیدی سامانه</span>
+                <h2 class="h3 fw-bold text-dark mb-2">ابزار برآورد هوشمند مقدار مصالح موردنیاز</h2>
+                <p class="text-dark opacity-75 mb-4" style="line-height: 1.85;">
+                    دیگر نیازی به حدس‌زدن یا محاسبات دستی پراکنده نیست. تنها نوع عملیات ساختمانی و متراژ یا حجم کار را
+                    وارد کنید تا مقدار خالص، مقدار با احتساب درصد پرت و برآورد هزینه کل برای شما محاسبه شود.
+                </p>
+                <div class="d-flex flex-column gap-2 mb-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="ms-step-badge">۱</span>
+                        <span class="small fw-semibold">انتخاب عملیات (دیوارچینی آجر/بلوک، بتن‌ریزی، گچ‌کاری، سیمان‌کاری، سرامیک)</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="ms-step-badge">۲</span>
+                        <span class="small fw-semibold">ورود متراژ یا حجم، ضخامت / عیار و درصد پرت دلخواه</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="ms-step-badge">۳</span>
+                        <span class="small fw-semibold">دریافت ریز مصالح، برآورد قیمت و افزودن یک‌جا به سبد خرید یا چاپ گزارش</span>
+                    </div>
+                </div>
+                <a href="/estimator" class="btn btn-slate px-4 py-2">شروع برآورد رایگان</a>
+            </div>
+            <div class="col-lg-5">
+                <div class="ms-card p-4">
+                    <div class="fw-bold mb-3 text-dark">نمونه خروجی برآورد (۴۰ مترمربع تیغه سفال ۱۰)</div>
+                    <div class="d-flex justify-content-between py-2 border-bottom small">
+                        <span>آجر سفال تیغه ۱۰×۲۰×۲۰</span>
+                        <span class="fw-bold">۱,۰۷۰ عدد</span>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom small">
+                        <span>سیمان پرتلند تیپ ۲</span>
+                        <span class="fw-bold">۷ کیسه ۵۰ کیلویی</span>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 small">
+                        <span>ماسه شسته دوبار شور</span>
+                        <span class="fw-bold">۲ متر مکعب</span>
+                    </div>
+                    <div class="alert alert-light border mt-3 mb-0 py-2 small text-muted">
+                        محاسبه بر مبنای ۷٪ پرت متداول — قابل تنظیم و اتصال مستقیم به سبد خرید.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Trust highlights -->
+    <section>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <div class="ms-card p-4 h-100">
+                    <div class="fs-2 mb-2">📋</div>
+                    <h3 class="h6 fw-bold mb-1">مشخصات فنی استاندارد</h3>
+                    <p class="small text-muted mb-0">نمایش ابعاد، وزن، رده مقاومت و کد استاندارد ملی ایران (ISIRI) برای انتخاب آگاهانه و مقایسه دقیق.</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="ms-card p-4 h-100">
+                    <div class="fs-2 mb-2">🚚</div>
+                    <h3 class="h6 fw-bold mb-1">ارسال رایگان سفارش‌های عمده</h3>
+                    <p class="small text-muted mb-0">سفارش‌های بالای ۲۰ میلیون تومان شامل ارسال رایگان هستند و با امکان پرداخت در محل یا پیش‌فاکتور ثبت می‌شوند.</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="ms-card p-4 h-100">
+                    <div class="fs-2 mb-2">📊</div>
+                    <h3 class="h6 fw-bold mb-1">مدیریت یکپارچه انبار و سفارش</h3>
+                    <p class="small text-muted mb-0">کنترل لحظه‌ای موجودی، هشدار کمبود کالا، پیگیری وضعیت سفارش و قابلیت تنظیم ضرایب برآورد در پنل مدیریت.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+@code {
+    private List<CategoryModel> _categories = new();
+    private List<ProductSummaryModel> _featuredProducts = new();
+    private int _totalProducts;
+    private string _searchText = string.Empty;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        ApiResult<List<CategoryModel>> catResult = await Api.GetCategoriesAsync();
+        ApiResult<PagedResult<ProductSummaryModel>> prodResult = await Api.SearchProductsAsync(new ProductQuery
+        {
+            FeaturedOnly = true,
+            Page = 1,
+            PageSize = 6
+        });
+
+        if (catResult.Succeeded && catResult.Data is not null)
+        {
+            _categories = catResult.Data;
+            _totalProducts = _categories.Sum(c => c.ProductCount);
+        }
+        else
+        {
+            _error = catResult.Message;
+        }
+
+        if (prodResult.Succeeded && prodResult.Data is not null)
+        {
+            _featuredProducts = prodResult.Data.Items;
+            if (_totalProducts == 0)
+            {
+                _totalProducts = prodResult.Data.TotalCount;
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(_error))
+        {
+            _error = prodResult.Message;
+        }
+
+        _loading = false;
+    }
+
+    private void SubmitSearch()
+    {
+        if (string.IsNullOrWhiteSpace(_searchText))
+        {
+            Navigation.NavigateTo("/products");
+            return;
+        }
+
+        Navigation.NavigateTo($"/products?search={Uri.EscapeDataString(_searchText.Trim())}");
+    }
+}

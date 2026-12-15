@@ -1,0 +1,240 @@
+@page "/checkout"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject CartService Cart
+@inject ToastService Toast
+@inject IJSRuntime Js
+
+<PageTitle>تکمیل و ثبت سفارش | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-4">
+    @if (_createdOrder is not null)
+    {
+        <div class="ms-card p-4 p-md-5 mx-auto" style="max-width: 720px;">
+            <div class="text-center mb-4">
+                <div class="display-4 mb-2">✅</div>
+                <h1 class="h4 fw-bold text-success mb-1">سفارش شما با موفقیت ثبت شد</h1>
+                <p class="text-muted small mb-2">کد پیگیری سفارش:</p>
+                <div class="d-inline-block px-4 py-2 rounded-3 bg-dark text-warning fw-bold fs-5 dir-ltr">
+                    @_createdOrder.OrderNumber
+                </div>
+            </div>
+
+            <div class="row g-2 small mb-4 p-3 rounded-3" style="background: #f8f7f4;">
+                <div class="col-sm-6"><strong>تحویل‌گیرنده:</strong> @_createdOrder.ReceiverName</div>
+                <div class="col-sm-6"><strong>تماس:</strong> <span class="dir-ltr">@_createdOrder.ReceiverPhone</span></div>
+                <div class="col-sm-6"><strong>روش پرداخت:</strong> @FormatHelper.GetPaymentMethodLabel(_createdOrder.PaymentMethod)</div>
+                <div class="col-sm-6"><strong>تاریخ ثبت:</strong> @FormatHelper.FormatShamsiDate(_createdOrder.CreatedAt, true)</div>
+                <div class="col-12"><strong>نشانی:</strong> @_createdOrder.Province، @_createdOrder.City، @_createdOrder.ShippingAddress</div>
+            </div>
+
+            <div class="table-responsive mb-3">
+                <table class="table table-sm align-middle">
+                    <thead class="table-light small">
+                        <tr>
+                            <th>کالا</th>
+                            <th class="text-center">تعداد</th>
+                            <th class="text-end">قیمت واحد</th>
+                            <th class="text-end">جمع</th>
+                        </tr>
+                    </thead>
+                    <tbody class="small">
+                        @foreach (OrderItemModel item in _createdOrder.Items)
+                        {
+                            <tr>
+                                <td>@item.ProductName</td>
+                                <td class="text-center">@FormatHelper.FormatNumber(item.Quantity) @item.Unit</td>
+                                <td class="text-end">@FormatHelper.FormatPrice(item.UnitPrice)</td>
+                                <td class="text-end fw-semibold">@FormatHelper.FormatPrice(item.LineTotal)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex justify-content-between small py-1">
+                <span>جمع کالاها:</span>
+                <span>@FormatHelper.FormatPrice(_createdOrder.SubTotal)</span>
+            </div>
+            <div class="d-flex justify-content-between small py-1 border-bottom pb-2">
+                <span>هزینه حمل‌ونقل:</span>
+                <span>@(_createdOrder.ShippingCost == 0 ? "رایگان" : FormatHelper.FormatPrice(_createdOrder.ShippingCost))</span>
+            </div>
+            <div class="d-flex justify-content-between fw-bold fs-5 py-2 mb-4">
+                <span>مبلغ کل:</span>
+                <span>@FormatHelper.FormatPrice(_createdOrder.TotalAmount)</span>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-center gap-2 d-print-none">
+                <button type="button" class="btn btn-outline-secondary" @onclick="PrintAsync">🖨️ چاپ رسید</button>
+                <a href="/my-orders" class="btn btn-slate px-4">مشاهده سفارش‌های من</a>
+                <a href="/products" class="btn btn-amber px-4">ادامه خرید</a>
+            </div>
+        </div>
+    }
+    else if (Cart.Items.Count == 0)
+    {
+        <EmptyState Icon="🛒" Title="سبد خرید خالی است" Description="پیش از ثبت سفارش حداقل یک کالا به سبد خرید اضافه کنید.">
+            <a href="/products" class="btn btn-amber btn-sm px-4">رفتن به فروشگاه</a>
+        </EmptyState>
+    }
+    else
+    {
+        <h1 class="h3 fw-bold mb-4">تکمیل اطلاعات ارسال و ثبت سفارش</h1>
+
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="ms-card p-4">
+                    <h2 class="h6 fw-bold mb-3">مشخصات تحویل‌گیرنده</h2>
+
+                    @if (!string.IsNullOrWhiteSpace(_error))
+                    {
+                        <div class="alert alert-danger small">@_error</div>
+                    }
+
+                    <EditForm Model="_model" OnValidSubmit="SubmitOrderAsync" class="row g-3">
+                        <DataAnnotationsValidator />
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="rName">نام و نام خانوادگی</label>
+                            <InputText id="rName" class="form-control" @bind-Value="_model.ReceiverName" />
+                            <ValidationMessage For="() => _model.ReceiverName" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="rPhone">شماره تماس</label>
+                            <InputText id="rPhone" class="form-control dir-ltr text-start" @bind-Value="_model.ReceiverPhone" />
+                            <ValidationMessage For="() => _model.ReceiverPhone" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="rProv">استان</label>
+                            <InputText id="rProv" class="form-control" @bind-Value="_model.Province" />
+                            <ValidationMessage For="() => _model.Province" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="rCity">شهر</label>
+                            <InputText id="rCity" class="form-control" @bind-Value="_model.City" />
+                            <ValidationMessage For="() => _model.City" />
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold" for="rAddr">آدرس دقیق پروژه / تحویل</label>
+                            <InputTextArea id="rAddr" class="form-control" rows="2" @bind-Value="_model.ShippingAddress" />
+                            <ValidationMessage For="() => _model.ShippingAddress" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="rPostal">کد پستی (اختیاری)</label>
+                            <InputText id="rPostal" class="form-control dir-ltr text-start" @bind-Value="_model.PostalCode" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="rPay">روش پرداخت</label>
+                            <InputSelect id="rPay" class="form-select" @bind-Value="_model.PaymentMethod">
+                                <option value="CashOnDelivery">پرداخت در محل (نقدی / کارتخوان)</option>
+                                <option value="BankTransfer">پیش‌فاکتور / حواله بانکی</option>
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold" for="rNote">توضیحات تحویل / تخلیه (اختیاری)</label>
+                            <InputTextArea id="rNote" class="form-control" rows="2" placeholder="مثلاً: زمان مناسب تخلیه بار یا دسترسی کامیون..." @bind-Value="_model.CustomerNote" />
+                        </div>
+
+                        <div class="col-12 pt-2">
+                            <button type="submit" class="btn btn-amber btn-lg w-100" disabled="@_submitting">
+                                @(_submitting ? "در حال ثبت سفارش..." : $"ثبت نهایی سفارش ({FormatHelper.FormatPrice(Cart.GrandTotal)})")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="ms-card p-4 sticky-lg-top" style="top: 86px;">
+                    <h2 class="h6 fw-bold mb-3">اقلام سبد خرید</h2>
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        @foreach (CartItemModel item in Cart.Items)
+                        {
+                            <div class="d-flex justify-content-between align-items-center small py-2 border-bottom">
+                                <div>
+                                    <div class="fw-semibold">@item.Name</div>
+                                    <div class="text-muted">@FormatHelper.FormatNumber(item.Quantity) × @FormatHelper.FormatPrice(item.UnitPrice)</div>
+                                </div>
+                                <span class="fw-bold text-nowrap">@FormatHelper.FormatPrice(item.LineTotal)</span>
+                            </div>
+                        }
+                    </div>
+                    <div class="d-flex justify-content-between small py-1">
+                        <span class="text-muted">جمع کالاها</span>
+                        <span>@FormatHelper.FormatPrice(Cart.SubTotal)</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-1 border-bottom pb-2">
+                        <span class="text-muted">هزینه حمل‌ونقل</span>
+                        <span>@(Cart.ShippingCost == 0 ? "رایگان" : FormatHelper.FormatPrice(Cart.ShippingCost))</span>
+                    </div>
+                    <div class="d-flex justify-content-between fw-bold fs-5 pt-2">
+                        <span>مبلغ کل</span>
+                        <span>@FormatHelper.FormatPrice(Cart.GrandTotal)</span>
+                    </div>
+                    <div class="small text-muted mt-3">
+                        * قیمت و موجودی نهایی در لحظه ثبت توسط سرور بررسی و محاسبه می‌شود.
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly CreateOrderRequest _model = new() { Province = "تهران", City = "تهران" };
+    private OrderModel? _createdOrder;
+    private bool _submitting;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cart.EnsureLoadedAsync();
+        ApiResult<UserProfile> profileRes = await Api.GetProfileAsync();
+        if (profileRes.Succeeded && profileRes.Data is not null)
+        {
+            _model.ReceiverName = profileRes.Data.FullName;
+            _model.ReceiverPhone = profileRes.Data.PhoneNumber;
+            if (!string.IsNullOrWhiteSpace(profileRes.Data.DefaultAddress))
+            {
+                _model.ShippingAddress = profileRes.Data.DefaultAddress;
+            }
+        }
+    }
+
+    private async Task SubmitOrderAsync()
+    {
+        _error = null;
+        _submitting = true;
+
+        _model.Items = Cart.Items.Select(i => new CreateOrderItemRequest
+        {
+            ProductId = i.ProductId,
+            Quantity = i.Quantity
+        }).ToList();
+
+        ApiResult<OrderModel> res = await Api.CreateOrderAsync(_model);
+        if (res.Succeeded && res.Data is not null)
+        {
+            _createdOrder = res.Data;
+            await Cart.ClearAsync();
+            Toast.Success("سفارش شما با موفقیت ثبت شد.");
+        }
+        else
+        {
+            _error = res.Message ?? "خطا در ثبت سفارش.";
+            Toast.Error(_error);
+        }
+
+        _submitting = false;
+    }
+
+    private Task PrintAsync() => Js.InvokeVoidAsync("masalehUi.printPage").AsTask();
+}
