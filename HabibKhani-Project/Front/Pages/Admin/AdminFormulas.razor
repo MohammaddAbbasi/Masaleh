@@ -1,0 +1,193 @@
+@page "/admin/formulas"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject ApiClient Api
+@inject ToastService Toast
+
+<PageTitle>فرمول‌های برآورد مصالح | مصالح حبیب‌خانی</PageTitle>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-1">📐 مدیریت فرمول‌ها و ضرایب برآورد</h1>
+    <p class="text-muted small mb-0">تنظیم ضریب مصرف، درصد پرت پیش‌فرض و محصول پیشنهادی متصل به هر ردیف برآورد</p>
+</div>
+
+@if (_loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="ms-card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>عملیات / زیرنوع</th>
+                        <th>مصالح</th>
+                        <th class="text-center">ضریب مصرف</th>
+                        <th class="text-center">پرت (٪)</th>
+                        <th>محصول متصل</th>
+                        <th class="text-end">ویرایش</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (EstimationFormulaModel f in _formulas)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-bold">@f.OperationTitle</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">@f.VariantLabel</div>
+                            </td>
+                            <td>@f.MaterialName <span class="text-muted">(@f.Unit)</span></td>
+                            <td class="text-center fw-semibold dir-ltr">
+                                @f.QuantityPerUnit.ToString("0.####", CultureInfo.InvariantCulture)
+                                <span class="text-muted">/ @(f.ScalesWithThickness ? "m²·cm" : f.BaseInputUnit)</span>
+                            </td>
+                            <td class="text-center">@FormatHelper.FormatDecimal(f.DefaultWastePercent)٪</td>
+                            <td class="small">@(f.ProductName ?? "—")</td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => OpenEdit(f)">ویرایش</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (_editing is not null)
+{
+    <div class="ms-modal-backdrop" @onclick="CloseModal">
+        <div class="ms-modal-dialog modal-sm-custom" @onclick:stopPropagation="true">
+            <div class="ms-modal-header">
+                <h5 class="mb-0 fw-bold small">ویرایش ضریب: @_editing.OperationTitle</h5>
+                <button type="button" class="btn-close" aria-label="بستن" @onclick="CloseModal"></button>
+            </div>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <div class="ms-modal-body d-flex flex-column gap-3">
+                    <div class="small text-muted">@_editing.VariantLabel</div>
+                    <div>
+                        <label class="form-label small fw-semibold">نام مصالح</label>
+                        <InputText class="form-control form-control-sm" @bind-Value="_form.MaterialName" />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">واحد</label>
+                            <InputText class="form-control form-control-sm" @bind-Value="_form.Unit" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">پرت پیش‌فرض (٪)</label>
+                            <InputNumber class="form-control form-control-sm" step="0.5" @bind-Value="_form.DefaultWastePercent" />
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">ضریب مصرف به ازای هر @(_editing.ScalesWithThickness ? "m² × cm" : _editing.BaseInputUnit)</label>
+                        <InputNumber class="form-control form-control-sm dir-ltr text-start" step="0.001" @bind-Value="_form.QuantityPerUnit" />
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">محصول پیشنهادی فروشگاه</label>
+                        <select class="form-select form-select-sm" @bind="_form.ProductId">
+                            <option value="">بدون اتصال به محصول</option>
+                            @foreach (ProductSummaryModel p in _products)
+                            {
+                                <option value="@p.Id">@p.Name (@p.Sku)</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">توضیح (اختیاری)</label>
+                        <InputText class="form-control form-control-sm" @bind-Value="_form.Notes" />
+                    </div>
+                    <div class="form-check">
+                        <InputCheckbox id="fActive" class="form-check-input" @bind-Value="_form.IsActive" />
+                        <label class="form-check-label small" for="fActive">فعال در محاسبه‌گر</label>
+                    </div>
+                </div>
+                <div class="ms-modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CloseModal" disabled="@_saving">انصراف</button>
+                    <button type="submit" class="btn btn-amber btn-sm px-4" disabled="@_saving">ذخیره</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    private List<EstimationFormulaModel> _formulas = new();
+    private List<ProductSummaryModel> _products = new();
+    private bool _loading = true;
+    private bool _saving;
+
+    private EstimationFormulaModel? _editing;
+    private UpdateEstimationFormulaRequest _form = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        ApiResult<PagedResult<ProductSummaryModel>> pRes = await Api.SearchProductsAsync(new ProductQuery { Page = 1, PageSize = 60, SortBy = "name_asc" });
+        if (pRes.Succeeded && pRes.Data is not null)
+        {
+            _products = pRes.Data.Items;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        ApiResult<List<EstimationFormulaModel>> res = await Api.GetEstimationFormulasAsync();
+        if (res.Succeeded && res.Data is not null)
+        {
+            _formulas = res.Data;
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در بارگذاری فرمول‌ها.");
+        }
+
+        _loading = false;
+    }
+
+    private void OpenEdit(EstimationFormulaModel f)
+    {
+        _editing = f;
+        _form = new UpdateEstimationFormulaRequest
+        {
+            MaterialName = f.MaterialName,
+            Unit = f.Unit,
+            QuantityPerUnit = f.QuantityPerUnit,
+            DefaultWastePercent = f.DefaultWastePercent,
+            ProductId = f.ProductId,
+            Notes = f.Notes,
+            IsActive = f.IsActive
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editing is null) return;
+        _saving = true;
+
+        ApiResult<EstimationFormulaModel> res = await Api.UpdateEstimationFormulaAsync(_editing.Id, _form);
+        if (res.Succeeded && res.Data is not null)
+        {
+            int idx = _formulas.FindIndex(x => x.Id == res.Data.Id);
+            if (idx >= 0) _formulas[idx] = res.Data;
+            Toast.Success("ضریب برآورد به‌روزرسانی شد.");
+            _editing = null;
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در ذخیره فرمول.");
+        }
+
+        _saving = false;
+    }
+
+    private void CloseModal()
+    {
+        if (!_saving) _editing = null;
+    }
+}

@@ -1,0 +1,65 @@
+@inherits LayoutComponentBase
+@inject CartService Cart
+@inject CompareService Compare
+
+<div class="site-wrapper">
+    <NavMenu />
+
+    <main class="site-main">
+        @Body
+    </main>
+
+    <footer class="ms-footer d-print-none">
+        <div class="container">
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="ms-brand-icon">م</span>
+                        <div>
+                            <div class="fw-bold text-white fs-5">مصالح حبیب‌خانی</div>
+                            <small class="text-secondary">سامانه فروش، مدیریت و برآورد مصالح ساختمانی</small>
+                        </div>
+                    </div>
+                    <p class="small mb-0" style="line-height: 1.9; color: #94a3b8;">
+                        بستری یکپارچه برای بررسی مشخصات فنی، مقایسه قیمت، برآورد تقریبی مقدار مصالح موردنیاز
+                        عملیات ساختمانی و ثبت آنلاین سفارش برای پیمانکاران، مهندسان و مصرف‌کنندگان.
+                    </p>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <h6 class="text-white fw-bold mb-3">دسترسی سریع</h6>
+                    <ul class="list-unstyled d-flex flex-column gap-2 mb-0">
+                        <li><a href="/">صفحه اصلی</a></li>
+                        <li><a href="/products">کاتالوگ مصالح</a></li>
+                        <li><a href="/estimator">برآوردگر هوشمند مصالح</a></li>
+                        <li><a href="/compare">مقایسه محصولات</a></li>
+                        <li><a href="/cart">سبد خرید</a></li>
+                    </ul>
+                </div>
+                <div class="col-6 col-lg-4">
+                    <h6 class="text-white fw-bold mb-3">حساب کاربری و ارتباط</h6>
+                    <ul class="list-unstyled d-flex flex-column gap-2 small mb-0" style="color: #94a3b8;">
+                        <li><a href="/my-orders">پیگیری سفارش‌های من</a></li>
+                        <li><a href="/profile">ویرایش اطلاعات کاربری</a></li>
+                        <li class="mt-2">ساعات پاسخ‌گویی: شنبه تا پنج‌شنبه ۸ تا ۱۸</li>
+                        <li>تلفن واحد فروش: <span class="dir-ltr">021-8800-1234</span></li>
+                    </ul>
+                </div>
+            </div>
+            <hr class="border-secondary opacity-25 my-4" />
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small" style="color: #94a3b8;">
+                <span>© ۱۴۰۵ سامانه مصالح ساختمانی حبیب‌خانی — تمامی حقوق محفوظ است.</span>
+                <span>معماری ۴ لایه: ASP.NET Core 9 · CoreApp · EF Core / SQL Server · Blazor WebAssembly</span>
+            </div>
+        </div>
+    </footer>
+
+    <ToastContainer />
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await Cart.EnsureLoadedAsync();
+        await Compare.EnsureLoadedAsync();
+    }
+}

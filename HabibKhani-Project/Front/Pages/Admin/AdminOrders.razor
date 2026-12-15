@@ -1,0 +1,228 @@
+@page "/admin/orders"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject ApiClient Api
+@inject ToastService Toast
+
+<PageTitle>مدیریت سفارش‌ها | مصالح حبیب‌خانی</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">🧾 مدیریت سفارش‌ها</h1>
+        <p class="text-muted small mb-0">بررسی جزئیات، تغییر وضعیت ارسال و بازگشت خودکار موجودی در صورت لغو</p>
+    </div>
+    <select class="form-select form-select-sm" style="width: 190px;" value="@_statusFilter" @onchange="OnFilterChangedAsync">
+        <option value="">همه وضعیت‌ها</option>
+        <option value="Pending">در انتظار بررسی</option>
+        <option value="Confirmed">تایید شده</option>
+        <option value="Preparing">در حال آماده‌سازی</option>
+        <option value="Shipped">ارسال شده</option>
+        <option value="Delivered">تحویل شده</option>
+        <option value="Cancelled">لغو شده</option>
+    </select>
+</div>
+
+@if (_loading)
+{
+    <LoadingSpinner />
+}
+else if (_orders.Count == 0)
+{
+    <EmptyState Icon="🧾" Title="سفارشی در این وضعیت وجود ندارد" />
+}
+else
+{
+    <div class="ms-card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>شماره سفارش</th>
+                        <th>مشتری / تحویل‌گیرنده</th>
+                        <th>اقلام</th>
+                        <th>مبلغ کل</th>
+                        <th>وضعیت</th>
+                        <th>تاریخ ثبت</th>
+                        <th class="text-end">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (OrderModel o in _orders)
+                    {
+                        <tr>
+                            <td class="fw-bold dir-ltr">@o.OrderNumber</td>
+                            <td>
+                                <div class="fw-semibold">@o.ReceiverName</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">@o.City · <span class="dir-ltr">@o.ReceiverPhone</span></div>
+                            </td>
+                            <td>@FormatHelper.FormatNumber(o.Items.Count) قلم</td>
+                            <td class="fw-semibold text-nowrap">@FormatHelper.FormatPrice(o.TotalAmount)</td>
+                            <td>
+                                <span class="@FormatHelper.GetOrderStatusPillClass(o.Status)">
+                                    @FormatHelper.GetOrderStatusLabel(o.Status)
+                                </span>
+                            </td>
+                            <td class="text-muted text-nowrap">@FormatHelper.FormatShamsiDate(o.CreatedAt, true)</td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => OpenDetail(o)">بررسی</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (_selectedOrder is not null)
+{
+    <div class="ms-modal-backdrop" @onclick="CloseModal">
+        <div class="ms-modal-dialog" @onclick:stopPropagation="true">
+            <div class="ms-modal-header">
+                <h5 class="mb-0 fw-bold">سفارش <span class="dir-ltr">@_selectedOrder.OrderNumber</span></h5>
+                <button type="button" class="btn-close" aria-label="بستن" @onclick="CloseModal"></button>
+            </div>
+            <div class="ms-modal-body">
+                <div class="row g-2 small p-3 rounded-3 mb-3" style="background: #f8f7f4;">
+                    <div class="col-md-6"><strong>حساب کاربری:</strong> @_selectedOrder.CustomerName (<span class="dir-ltr">@_selectedOrder.CustomerEmail</span>)</div>
+                    <div class="col-md-6"><strong>تحویل‌گیرنده:</strong> @_selectedOrder.ReceiverName (<span class="dir-ltr">@_selectedOrder.ReceiverPhone</span>)</div>
+                    <div class="col-md-6"><strong>روش پرداخت:</strong> @FormatHelper.GetPaymentMethodLabel(_selectedOrder.PaymentMethod)</div>
+                    <div class="col-md-6"><strong>تاریخ:</strong> @FormatHelper.FormatShamsiDate(_selectedOrder.CreatedAt, true)</div>
+                    <div class="col-12"><strong>نشانی:</strong> @_selectedOrder.Province، @_selectedOrder.City، @_selectedOrder.ShippingAddress</div>
+                    @if (!string.IsNullOrWhiteSpace(_selectedOrder.CustomerNote))
+                    {
+                        <div class="col-12"><strong>یادداشت مشتری:</strong> @_selectedOrder.CustomerNote</div>
+                    }
+                </div>
+
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm align-middle small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>کالا</th>
+                                <th class="text-center">تعداد</th>
+                                <th class="text-end">قیمت واحد</th>
+                                <th class="text-end">جمع</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (OrderItemModel item in _selectedOrder.Items)
+                            {
+                                <tr>
+                                    <td>@item.ProductName <span class="text-muted dir-ltr">(@item.ProductSku)</span></td>
+                                    <td class="text-center">@FormatHelper.FormatNumber(item.Quantity) @item.Unit</td>
+                                    <td class="text-end">@FormatHelper.FormatPrice(item.UnitPrice)</td>
+                                    <td class="text-end fw-semibold">@FormatHelper.FormatPrice(item.LineTotal)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex justify-content-between small border-bottom pb-2 mb-3">
+                    <span>جمع: @FormatHelper.FormatPrice(_selectedOrder.SubTotal) · حمل: @(_selectedOrder.ShippingCost == 0 ? "رایگان" : FormatHelper.FormatPrice(_selectedOrder.ShippingCost))</span>
+                    <strong class="fs-6">کل: @FormatHelper.FormatPrice(_selectedOrder.TotalAmount)</strong>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">تغییر وضعیت سفارش</label>
+                        <select class="form-select form-select-sm" @bind="_newStatus" disabled="@(_selectedOrder.Status == "Cancelled")">
+                            <option value="Pending">در انتظار بررسی</option>
+                            <option value="Confirmed">تایید شده</option>
+                            <option value="Preparing">در حال آماده‌سازی</option>
+                            <option value="Shipped">ارسال شده</option>
+                            <option value="Delivered">تحویل شده</option>
+                            <option value="Cancelled">لغو شده (بازگشت موجودی)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label small fw-semibold">یادداشت مدیریت</label>
+                        <input type="text" class="form-control form-control-sm" placeholder="مثلاً: زمان ارسال هماهنگ شد" @bind="_adminNote" />
+                    </div>
+                </div>
+            </div>
+            <div class="ms-modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CloseModal" disabled="@_saving">بستن</button>
+                @if (_selectedOrder.Status != "Cancelled")
+                {
+                    <button type="button" class="btn btn-amber btn-sm px-4" @onclick="SaveStatusAsync" disabled="@_saving">
+                        @(_saving ? "در حال ثبت..." : "ثبت وضعیت")
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<OrderModel> _orders = new();
+    private string _statusFilter = string.Empty;
+    private bool _loading = true;
+    private bool _saving;
+
+    private OrderModel? _selectedOrder;
+    private string _newStatus = string.Empty;
+    private string? _adminNote;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        ApiResult<List<OrderModel>> res = await Api.GetAllOrdersAsync(string.IsNullOrWhiteSpace(_statusFilter) ? null : _statusFilter);
+        if (res.Succeeded && res.Data is not null)
+        {
+            _orders = res.Data;
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در بارگذاری سفارش‌ها.");
+        }
+
+        _loading = false;
+    }
+
+    private async Task OnFilterChangedAsync(ChangeEventArgs e)
+    {
+        _statusFilter = e.Value?.ToString() ?? string.Empty;
+        await LoadAsync();
+    }
+
+    private void OpenDetail(OrderModel order)
+    {
+        _selectedOrder = order;
+        _newStatus = order.Status;
+        _adminNote = order.AdminNote;
+    }
+
+    private async Task SaveStatusAsync()
+    {
+        if (_selectedOrder is null) return;
+        _saving = true;
+
+        ApiResult<OrderModel> res = await Api.UpdateOrderStatusAsync(_selectedOrder.Id, new UpdateOrderStatusRequest
+        {
+            Status = _newStatus,
+            AdminNote = _adminNote
+        });
+
+        if (res.Succeeded && res.Data is not null)
+        {
+            Toast.Success("وضعیت سفارش به‌روزرسانی شد.");
+            _selectedOrder = null;
+            await LoadAsync();
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در تغییر وضعیت.");
+        }
+
+        _saving = false;
+    }
+
+    private void CloseModal()
+    {
+        if (!_saving) _selectedOrder = null;
+    }
+}

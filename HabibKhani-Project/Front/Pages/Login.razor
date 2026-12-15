@@ -1,0 +1,111 @@
+@page "/login"
+@inject ApiClient Api
+@inject JwtAuthStateProvider AuthProvider
+@inject NavigationManager Navigation
+@inject ToastService Toast
+
+<PageTitle>ورود به حساب کاربری | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-5">
+    <div class="ms-card p-4 p-md-5 mx-auto" style="max-width: 460px;">
+        <div class="text-center mb-4">
+            <span class="ms-brand-icon mx-auto mb-2" style="width: 48px; height: 48px; font-size: 1.4rem;">م</span>
+            <h1 class="h4 fw-bold mb-1">ورود به حساب کاربری</h1>
+            <p class="text-muted small mb-0">برای ثبت سفارش، ذخیره برآوردها یا ورود به پنل مدیریت</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger small">@_error</div>
+        }
+
+        <EditForm Model="_model" OnValidSubmit="HandleLoginAsync" class="d-flex flex-column gap-3">
+            <DataAnnotationsValidator />
+
+            <div>
+                <label class="form-label small fw-semibold" for="email">ایمیل</label>
+                <InputText id="email" type="email" class="form-control dir-ltr text-start" placeholder="example@masaleh.ir" @bind-Value="_model.Email" />
+                <ValidationMessage For="() => _model.Email" />
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold" for="password">رمز عبور</label>
+                <InputText id="password" type="password" class="form-control dir-ltr text-start" @bind-Value="_model.Password" />
+                <ValidationMessage For="() => _model.Password" />
+            </div>
+
+            <button type="submit" class="btn btn-amber py-2 w-100 mt-1" disabled="@_busy">
+                @(_busy ? "در حال بررسی..." : "ورود")
+            </button>
+        </EditForm>
+
+        <div class="text-center small mt-4">
+            حساب کاربری ندارید؟
+            <a href="/register" class="text-warning fw-bold">ثبت‌نام کنید</a>
+        </div>
+
+        <hr class="my-4" />
+        <div class="small text-muted p-3 rounded-3" style="background: #f8f7f4;">
+            <div class="fw-bold text-dark mb-2">حساب‌های نمونه جهت تست (محیط توسعه):</div>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span>مدیر: <code class="dir-ltr">admin@masaleh.ir</code></span>
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0" @onclick="FillAdmin">پر کردن</button>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+                <span>مشتری: <code class="dir-ltr">user@masaleh.ir</code></span>
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0" @onclick="FillCustomer">پر کردن</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+
+    private readonly LoginRequest _model = new();
+    private bool _busy;
+    private string? _error;
+
+    private async Task HandleLoginAsync()
+    {
+        _error = null;
+        _busy = true;
+
+        ApiResult<AuthResponse> res = await Api.LoginAsync(_model);
+        if (res.Succeeded && res.Data is not null)
+        {
+            await AuthProvider.SignInAsync(res.Data.Token);
+            Toast.Success($"خوش آمدید، {res.Data.User.FullName}!");
+
+            string target = "/";
+            if (!string.IsNullOrWhiteSpace(ReturnUrl) && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//"))
+            {
+                target = ReturnUrl;
+            }
+            else if (string.Equals(res.Data.User.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                target = "/admin";
+            }
+
+            Navigation.NavigateTo(target);
+        }
+        else
+        {
+            _error = res.Message ?? "ورود ناموفق بود.";
+        }
+
+        _busy = false;
+    }
+
+    private void FillAdmin()
+    {
+        _model.Email = "admin@masaleh.ir";
+        _model.Password = "Admin@1234";
+    }
+
+    private void FillCustomer()
+    {
+        _model.Email = "user@masaleh.ir";
+        _model.Password = "User@1234";
+    }
+}

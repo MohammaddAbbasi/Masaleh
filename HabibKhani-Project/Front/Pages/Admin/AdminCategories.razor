@@ -1,0 +1,220 @@
+@page "/admin/categories"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject ApiClient Api
+@inject ToastService Toast
+
+<PageTitle>مدیریت دسته‌بندی‌ها | مصالح حبیب‌خانی</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">🗂️ مدیریت دسته‌بندی‌ها</h1>
+        <p class="text-muted small mb-0">ایجاد، ویرایش و ترتیب نمایش گروه‌های مصالح ساختمانی</p>
+    </div>
+    <button type="button" class="btn btn-amber btn-sm px-3" @onclick="OpenCreate">+ افزودن دسته‌بندی</button>
+</div>
+
+@if (_loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="ms-card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>ترتیب</th>
+                        <th>نام</th>
+                        <th>Slug</th>
+                        <th class="text-center">تعداد کالا</th>
+                        <th class="text-center">وضعیت</th>
+                        <th class="text-end">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (CategoryModel cat in _categories)
+                    {
+                        <tr>
+                            <td>@FormatHelper.FormatNumber(cat.DisplayOrder)</td>
+                            <td class="fw-bold">@FormatHelper.GetCategorySymbol(cat.IconName) @cat.Name</td>
+                            <td class="dir-ltr">@cat.Slug</td>
+                            <td class="text-center">@FormatHelper.FormatNumber(cat.ProductCount)</td>
+                            <td class="text-center">
+                                <span class="ms-pill @(cat.IsActive ? "ms-pill-success" : "ms-pill-secondary")">
+                                    @(cat.IsActive ? "فعال" : "غیرفعال")
+                                </span>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => OpenEdit(cat)">ویرایش</button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => _deleteTarget = cat">حذف</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (_showModal)
+{
+    <div class="ms-modal-backdrop" @onclick="CloseModal">
+        <div class="ms-modal-dialog modal-sm-custom" @onclick:stopPropagation="true">
+            <div class="ms-modal-header">
+                <h5 class="mb-0 fw-bold">@(_editingId.HasValue ? "ویرایش دسته‌بندی" : "دسته‌بندی جدید")</h5>
+                <button type="button" class="btn-close" aria-label="بستن" @onclick="CloseModal"></button>
+            </div>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <div class="ms-modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="form-label small fw-semibold">نام دسته‌بندی</label>
+                        <InputText class="form-control form-control-sm" @bind-Value="_form.Name" />
+                        <ValidationMessage For="() => _form.Name" />
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">شناسه انگلیسی (Slug)</label>
+                        <InputText class="form-control form-control-sm dir-ltr text-start" placeholder="e.g. insulation" @bind-Value="_form.Slug" />
+                        <ValidationMessage For="() => _form.Slug" />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">آیکون</label>
+                            <InputSelect class="form-select form-select-sm" @bind-Value="_form.IconName">
+                                <option value="cement">سیمان 🏗️</option>
+                                <option value="brick">آجر و بلوک 🧱</option>
+                                <option value="aggregate">شن و ماسه ⛰️</option>
+                                <option value="plaster">گچ و ملات 🪣</option>
+                                <option value="tile">کاشی و سرامیک ⬜</option>
+                                <option value="steel">آهن‌آلات 🔩</option>
+                                <option value="box">عمومی 📦</option>
+                            </InputSelect>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">ترتیب نمایش</label>
+                            <InputNumber class="form-control form-control-sm" @bind-Value="_form.DisplayOrder" />
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">توضیحات</label>
+                        <InputTextArea class="form-control form-control-sm" rows="2" @bind-Value="_form.Description" />
+                    </div>
+                    <div class="form-check">
+                        <InputCheckbox id="catActive" class="form-check-input" @bind-Value="_form.IsActive" />
+                        <label class="form-check-label small" for="catActive">فعال</label>
+                    </div>
+                </div>
+                <div class="ms-modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CloseModal" disabled="@_saving">انصراف</button>
+                    <button type="submit" class="btn btn-amber btn-sm px-4" disabled="@_saving">ذخیره</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<ConfirmModal IsOpen="@(_deleteTarget is not null)"
+              Title="حذف دسته‌بندی"
+              Message="@($"آیا از حذف دسته‌بندی «{_deleteTarget?.Name}» مطمئن هستید؟")"
+              ConfirmText="بله، حذف شود"
+              IsBusy="_saving"
+              OnCancel="() => _deleteTarget = null"
+              OnConfirm="ConfirmDeleteAsync" />
+
+@code {
+    private List<CategoryModel> _categories = new();
+    private bool _loading = true;
+    private bool _saving;
+    private bool _showModal;
+    private int? _editingId;
+    private SaveCategoryRequest _form = new();
+    private CategoryModel? _deleteTarget;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        ApiResult<List<CategoryModel>> res = await Api.GetCategoriesAsync(includeInactive: true);
+        if (res.Succeeded && res.Data is not null)
+        {
+            _categories = res.Data;
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در بارگذاری دسته‌بندی‌ها.");
+        }
+
+        _loading = false;
+    }
+
+    private void OpenCreate()
+    {
+        _editingId = null;
+        _form = new SaveCategoryRequest { DisplayOrder = _categories.Count + 1, IsActive = true };
+        _showModal = true;
+    }
+
+    private void OpenEdit(CategoryModel cat)
+    {
+        _editingId = cat.Id;
+        _form = new SaveCategoryRequest
+        {
+            Name = cat.Name,
+            Slug = cat.Slug,
+            Description = cat.Description,
+            IconName = cat.IconName,
+            DisplayOrder = cat.DisplayOrder,
+            IsActive = cat.IsActive
+        };
+        _showModal = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        ApiResult<CategoryModel> res = _editingId.HasValue
+            ? await Api.UpdateCategoryAsync(_editingId.Value, _form)
+            : await Api.CreateCategoryAsync(_form);
+
+        if (res.Succeeded)
+        {
+            Toast.Success(_editingId.HasValue ? "دسته‌بندی ویرایش شد." : "دسته‌بندی ایجاد شد.");
+            _showModal = false;
+            await LoadAsync();
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در ذخیره دسته‌بندی.");
+        }
+
+        _saving = false;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deleteTarget is null) return;
+        _saving = true;
+
+        ApiResult res = await Api.DeleteCategoryAsync(_deleteTarget.Id);
+        if (res.Succeeded)
+        {
+            Toast.Success("دسته‌بندی حذف شد.");
+            await LoadAsync();
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در حذف دسته‌بندی.");
+        }
+
+        _saving = false;
+        _deleteTarget = null;
+    }
+
+    private void CloseModal()
+    {
+        if (!_saving) _showModal = false;
+    }
+}

@@ -1,0 +1,33 @@
+@Api_HostAddress = https://localhost:7285
+
+### Health check
+GET {{Api_HostAddress}}/api/health
+
+### List categories
+GET {{Api_HostAddress}}/api/categories
+
+### Search products
+GET {{Api_HostAddress}}/api/products?page=1&pageSize=12&sortBy=newest
+
+### List estimator operations
+GET {{Api_HostAddress}}/api/estimator/operations
+
+### Calculate estimate (example: 50 m2 10cm clay brick wall)
+POST {{Api_HostAddress}}/api/estimator/calculate
+Content-Type: application/json
+
+{
+  "operationCode": "brick_wall",
+  "variantKey": "t10",
+  "areaOrVolume": 50,
+  "wastePercent": 7
+}
+
+### Login (demo customer)
+POST {{Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "user@masaleh.ir",
+  "password": "User@1234"
+}

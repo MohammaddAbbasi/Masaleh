@@ -1,0 +1,10 @@
+<div class="d-flex flex-column align-items-center justify-content-center py-5 text-muted gap-2">
+    <div class="spinner-border text-warning" role="status">
+        <span class="visually-hidden">در حال بارگذاری...</span>
+    </div>
+    <span class="small">@Text</span>
+</div>
+
+@code {
+    [Parameter] public string Text { get; set; } = "در حال دریافت اطلاعات...";
+}

@@ -1,0 +1,91 @@
+@page "/register"
+@inject ApiClient Api
+@inject JwtAuthStateProvider AuthProvider
+@inject NavigationManager Navigation
+@inject ToastService Toast
+
+<PageTitle>ثبت‌نام | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-5">
+    <div class="ms-card p-4 p-md-5 mx-auto" style="max-width: 480px;">
+        <div class="text-center mb-4">
+            <span class="ms-brand-icon mx-auto mb-2" style="width: 48px; height: 48px; font-size: 1.4rem;">م</span>
+            <h1 class="h4 fw-bold mb-1">ایجاد حساب کاربری جدید</h1>
+            <p class="text-muted small mb-0">به سامانه فروش و برآورد مصالح حبیب‌خانی بپیوندید</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger small">@_error</div>
+        }
+
+        <EditForm Model="_model" OnValidSubmit="HandleRegisterAsync" class="d-flex flex-column gap-3">
+            <DataAnnotationsValidator />
+
+            <div>
+                <label class="form-label small fw-semibold" for="fullName">نام و نام خانوادگی</label>
+                <InputText id="fullName" class="form-control" @bind-Value="_model.FullName" />
+                <ValidationMessage For="() => _model.FullName" />
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold" for="email">ایمیل</label>
+                <InputText id="email" type="email" class="form-control dir-ltr text-start" @bind-Value="_model.Email" />
+                <ValidationMessage For="() => _model.Email" />
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold" for="phone">شماره تماس</label>
+                <InputText id="phone" class="form-control dir-ltr text-start" placeholder="09123456789" @bind-Value="_model.PhoneNumber" />
+                <ValidationMessage For="() => _model.PhoneNumber" />
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold" for="password">رمز عبور</label>
+                <InputText id="password" type="password" class="form-control dir-ltr text-start" @bind-Value="_model.Password" />
+                <ValidationMessage For="() => _model.Password" />
+            </div>
+
+            <div>
+                <label class="form-label small fw-semibold" for="confirm">تکرار رمز عبور</label>
+                <InputText id="confirm" type="password" class="form-control dir-ltr text-start" @bind-Value="_model.ConfirmPassword" />
+                <ValidationMessage For="() => _model.ConfirmPassword" />
+            </div>
+
+            <button type="submit" class="btn btn-amber py-2 w-100 mt-1" disabled="@_busy">
+                @(_busy ? "در حال ثبت‌نام..." : "ثبت‌نام")
+            </button>
+        </EditForm>
+
+        <div class="text-center small mt-4">
+            قبلاً ثبت‌نام کرده‌اید؟
+            <a href="/login" class="text-warning fw-bold">وارد شوید</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly RegisterRequest _model = new();
+    private bool _busy;
+    private string? _error;
+
+    private async Task HandleRegisterAsync()
+    {
+        _error = null;
+        _busy = true;
+
+        ApiResult<AuthResponse> res = await Api.RegisterAsync(_model);
+        if (res.Succeeded && res.Data is not null)
+        {
+            await AuthProvider.SignInAsync(res.Data.Token);
+            Toast.Success("حساب کاربری شما با موفقیت ایجاد شد.");
+            Navigation.NavigateTo("/");
+        }
+        else
+        {
+            _error = res.Message ?? "ثبت‌نام ناموفق بود.";
+        }
+
+        _busy = false;
+    }
+}

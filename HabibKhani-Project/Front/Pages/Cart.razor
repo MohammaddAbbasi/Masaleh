@@ -1,0 +1,180 @@
+@page "/cart"
+@implements IDisposable
+@inject CartService CartState
+@inject JwtAuthStateProvider AuthProvider
+@inject NavigationManager Navigation
+@inject ToastService Toast
+
+<PageTitle>سبد خرید | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <h1 class="h3 fw-bold mb-0">🛒 سبد خرید</h1>
+        @if (CartState.Items.Count > 0)
+        {
+            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="ClearCartAsync">خالی‌کردن سبد</button>
+        }
+    </div>
+
+    @if (CartState.Items.Count == 0)
+    {
+        <EmptyState Icon="🛒" Title="سبد خرید شما خالی است" Description="محصولات موردنیاز خود را از کاتالوگ انتخاب کنید یا از برآوردگر مصالح کمک بگیرید.">
+            <div class="d-flex justify-content-center gap-2">
+                <a href="/products" class="btn btn-amber btn-sm px-4">مشاهده مصالح</a>
+                <a href="/estimator" class="btn btn-outline-secondary btn-sm px-4">برآوردگر مصالح</a>
+            </div>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <div class="ms-card p-3">
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light small">
+                                <tr>
+                                    <th>محصول</th>
+                                    <th class="text-center">قیمت واحد</th>
+                                    <th class="text-center" style="width: 150px;">تعداد</th>
+                                    <th class="text-end">جمع ردیف</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (CartItemModel item in CartState.Items)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-3">
+                                                <img src="@FormatHelper.GetImageUrl(item.ImageUrl)" alt="@item.Name" class="rounded-3 d-none d-sm-block" style="width: 64px; height: 48px; object-fit: cover;" />
+                                                <div>
+                                                    <a href="/products/@item.ProductId" class="fw-bold small d-block">@item.Name</a>
+                                                    <span class="small text-muted">واحد: @item.Unit</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="text-center small text-nowrap">@FormatHelper.FormatPrice(item.UnitPrice)</td>
+                                        <td class="text-center">
+                                            <div class="input-group input-group-sm mx-auto" style="width: 126px;">
+                                                <button type="button" class="btn btn-outline-secondary" @onclick="() => UpdateQtyAsync(item, item.Quantity - 1)">-</button>
+                                                <input type="number"
+                                                       class="form-control text-center"
+                                                       min="1"
+                                                       max="@Math.Max(1, item.MaxStock)"
+                                                       value="@item.Quantity"
+                                                       @onchange="(e) => OnQtyInputAsync(item, e)" />
+                                                <button type="button" class="btn btn-outline-secondary" @onclick="() => UpdateQtyAsync(item, item.Quantity + 1)">+</button>
+                                            </div>
+                                        </td>
+                                        <td class="text-end fw-bold small text-nowrap">@FormatHelper.FormatPrice(item.LineTotal)</td>
+                                        <td class="text-end">
+                                            <button type="button" class="btn btn-link text-danger btn-sm p-1" title="حذف" @onclick="() => RemoveAsync(item)">✕</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="ms-card p-4 sticky-lg-top" style="top: 86px;">
+                    <h2 class="h6 fw-bold mb-3">خلاصه سفارش</h2>
+
+                    <div class="d-flex justify-content-between small py-2 border-bottom">
+                        <span class="text-muted">تعداد اقلام</span>
+                        <span class="fw-semibold">@FormatHelper.FormatNumber(CartState.TotalItemsCount) قلم</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-2 border-bottom">
+                        <span class="text-muted">جمع کالاها</span>
+                        <span class="fw-semibold">@FormatHelper.FormatPrice(CartState.SubTotal)</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-2 border-bottom">
+                        <span class="text-muted">هزینه حمل‌ونقل (تخمینی)</span>
+                        @if (CartState.ShippingCost == 0m)
+                        {
+                            <span class="fw-bold text-success">رایگان</span>
+                        }
+                        else
+                        {
+                            <span class="fw-semibold">@FormatHelper.FormatPrice(CartState.ShippingCost)</span>
+                        }
+                    </div>
+
+                    @if (CartState.ShippingCost > 0m)
+                    {
+                        decimal remaining = FormatHelper.FreeShippingThreshold - CartState.SubTotal;
+                        <div class="alert alert-light border small text-muted py-2 mt-3 mb-2">
+                            با افزودن <strong>@FormatHelper.FormatPrice(remaining)</strong> دیگر، ارسال شما رایگان می‌شود.
+                        </div>
+                    }
+
+                    <div class="d-flex justify-content-between align-items-center py-3">
+                        <span class="fw-bold">مبلغ قابل پرداخت</span>
+                        <span class="fs-5 fw-bold text-dark">@FormatHelper.FormatPrice(CartState.GrandTotal)</span>
+                    </div>
+
+                    <button type="button" class="btn btn-amber w-100 py-2" @onclick="ProceedToCheckoutAsync">
+                        ادامه و ثبت نهایی سفارش
+                    </button>
+                    <a href="/products" class="btn btn-outline-secondary btn-sm w-100 mt-2">افزودن کالای بیشتر</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        CartState.OnChange += HandleChange;
+        await CartState.EnsureLoadedAsync();
+    }
+
+    private void HandleChange() => InvokeAsync(StateHasChanged);
+
+    private async Task UpdateQtyAsync(CartItemModel item, int newQty)
+    {
+        await CartState.UpdateQuantityAsync(item.ProductId, newQty);
+    }
+
+    private async Task OnQtyInputAsync(CartItemModel item, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int parsed))
+        {
+            await CartState.UpdateQuantityAsync(item.ProductId, parsed);
+        }
+    }
+
+    private async Task RemoveAsync(CartItemModel item)
+    {
+        await CartState.RemoveAsync(item.ProductId);
+        Toast.Info($"«{item.Name}» از سبد خرید حذف شد.");
+    }
+
+    private async Task ClearCartAsync()
+    {
+        await CartState.ClearAsync();
+        Toast.Info("سبد خرید خالی شد.");
+    }
+
+    private async Task ProceedToCheckoutAsync()
+    {
+        bool isAuth = await AuthProvider.IsAuthenticatedAsync();
+        if (!isAuth)
+        {
+            Toast.Info("برای تکمیل سفارش لطفاً وارد حساب کاربری خود شوید.");
+            Navigation.NavigateTo("/login?returnUrl=/checkout");
+            return;
+        }
+
+        Navigation.NavigateTo("/checkout");
+    }
+
+    public void Dispose()
+    {
+        CartState.OnChange -= HandleChange;
+    }
+}

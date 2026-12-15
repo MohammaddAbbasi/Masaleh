@@ -1,0 +1,234 @@
+@page "/products/{Id:int}"
+@inject ApiClient Api
+@inject CartService Cart
+@inject CompareService Compare
+@inject ToastService Toast
+
+<PageTitle>@(_product?.Name ?? "جزئیات محصول") | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-4">
+    @if (_loading)
+    {
+        <LoadingSpinner />
+    }
+    else if (_product is null)
+    {
+        <EmptyState Icon="📦" Title="محصول یافت نشد" Description="@(_error ?? "محصول مورد نظر ممکن است حذف شده یا غیرفعال باشد.")">
+            <a href="/products" class="btn btn-slate btn-sm px-4">بازگشت به محصولات</a>
+        </EmptyState>
+    }
+    else
+    {
+        <nav aria-label="مسیر صفحه" class="small mb-3">
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="/">خانه</a></li>
+                <li class="breadcrumb-item"><a href="/products">محصولات</a></li>
+                <li class="breadcrumb-item"><a href="/products?categoryId=@_product.CategoryId">@_product.CategoryName</a></li>
+                <li class="breadcrumb-item active">@_product.Name</li>
+            </ol>
+        </nav>
+
+        <div class="ms-card p-4 mb-4">
+            <div class="row g-4 align-items-start">
+                <div class="col-lg-5">
+                    <div class="ms-product-img-wrap border">
+                        <img src="@FormatHelper.GetImageUrl(_product.ImageUrl)" alt="@_product.Name" class="ms-product-img" />
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="ms-pill ms-pill-secondary">@_product.CategoryName</span>
+                        <span class="@FormatHelper.GetStockPillClass(_product.StockQuantity, _product.MinStockAlert)">
+                            @FormatHelper.GetStockLabel(_product.StockQuantity, _product.MinStockAlert)
+                        </span>
+                        <span class="small text-muted ms-auto">کد کالا: <strong class="dir-ltr">@_product.Sku</strong></span>
+                    </div>
+
+                    <h1 class="h3 fw-bold mb-2">@_product.Name</h1>
+                    <div class="text-muted small mb-3">
+                        برند: <strong class="text-dark">@_product.Brand</strong>
+                        · واحد فروش: <strong class="text-dark">@_product.Unit</strong>
+                        @if (_product.WeightKg.HasValue)
+                        {
+                            <span> · وزن تقریبی: <strong class="text-dark">@FormatHelper.FormatDecimal(_product.WeightKg.Value) کیلوگرم</strong></span>
+                        }
+                    </div>
+
+                    <p class="text-secondary mb-4" style="line-height: 1.85;">@_product.ShortDescription</p>
+
+                    <div class="p-3 rounded-3 mb-4" style="background: #f8f7f4; border: 1px solid var(--ms-border);">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                            <div>
+                                <div class="small text-muted">قیمت واحد</div>
+                                <div class="fs-3 fw-bold text-dark">
+                                    @FormatHelper.FormatPrice(_product.Price)
+                                    <span class="fs-6 fw-normal text-muted">/ @_product.Unit</span>
+                                </div>
+                            </div>
+
+                            @if (_product.StockQuantity > 0)
+                            {
+                                <div class="d-flex align-items-center gap-2">
+                                    <label class="small text-muted" for="qtyInput">تعداد:</label>
+                                    <div class="input-group input-group-sm" style="width: 132px;">
+                                        <button type="button" class="btn btn-outline-secondary" @onclick="DecreaseQty">-</button>
+                                        <input id="qtyInput" type="number" class="form-control text-center" min="1" max="@_product.StockQuantity" @bind="_quantity" />
+                                        <button type="button" class="btn btn-outline-secondary" @onclick="IncreaseQty">+</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            <button type="button"
+                                    class="btn btn-amber px-4 flex-grow-1"
+                                    disabled="@(_product.StockQuantity <= 0)"
+                                    @onclick="AddToCartAsync">
+                                @(_product.StockQuantity > 0
+                                    ? $"افزودن به سبد خرید ({FormatHelper.FormatPrice(_product.Price * Math.Max(1, _quantity))})"
+                                    : "در حال حاضر ناموجود")
+                            </button>
+                            <button type="button"
+                                    class="btn @(Compare.Contains(_product.Id) ? "btn-slate" : "btn-outline-secondary") px-4"
+                                    @onclick="ToggleCompareAsync">
+                                @(Compare.Contains(_product.Id) ? "حذف از مقایسه ✓" : "افزودن به مقایسه")
+                            </button>
+                        </div>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(_product.Description))
+                    {
+                        <h2 class="h6 fw-bold mb-2">توضیحات تکمیلی</h2>
+                        <p class="small text-secondary mb-0" style="line-height: 1.9;">@_product.Description</p>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Technical specs -->
+        <div class="ms-card p-4 mb-5">
+            <h2 class="h5 fw-bold mb-3">مشخصات فنی محصول</h2>
+            @if (_product.Specifications.Count == 0)
+            {
+                <p class="small text-muted mb-0">مشخصه فنی جداگانه‌ای برای این کالا ثبت نشده است.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-striped align-middle mb-0">
+                        <tbody>
+                            @foreach (ProductSpecificationModel spec in _product.Specifications)
+                            {
+                                <tr>
+                                    <th class="w-25 text-secondary fw-semibold">@spec.Name</th>
+                                    <td>
+                                        <span class="fw-semibold text-dark">@spec.Value</span>
+                                        @if (!string.IsNullOrWhiteSpace(spec.Unit))
+                                        {
+                                            <span class="small text-muted ms-1">@spec.Unit</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <!-- Related -->
+        @if (_related.Count > 0)
+        {
+            <section>
+                <h2 class="h5 fw-bold mb-3">محصولات مشابه در همین دسته‌بندی</h2>
+                <div class="row g-3">
+                    @foreach (ProductSummaryModel item in _related)
+                    {
+                        <div class="col-12 col-sm-6 col-lg-3">
+                            <ProductCard Product="item" />
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private ProductDetailModel? _product;
+    private List<ProductSummaryModel> _related = new();
+    private int _quantity = 1;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        _quantity = 1;
+
+        ApiResult<ProductDetailModel> res = await Api.GetProductByIdAsync(Id);
+        if (res.Succeeded && res.Data is not null)
+        {
+            _product = res.Data;
+            ApiResult<List<ProductSummaryModel>> relRes = await Api.GetRelatedProductsAsync(Id, 4);
+            _related = relRes.Succeeded && relRes.Data is not null ? relRes.Data : new();
+        }
+        else
+        {
+            _product = null;
+            _error = res.Message;
+        }
+
+        _loading = false;
+    }
+
+    private void DecreaseQty() => _quantity = Math.Max(1, _quantity - 1);
+
+    private void IncreaseQty()
+    {
+        if (_product is not null)
+        {
+            _quantity = Math.Min(_product.StockQuantity, _quantity + 1);
+        }
+    }
+
+    private async Task AddToCartAsync()
+    {
+        if (_product is null || _product.StockQuantity <= 0)
+        {
+            return;
+        }
+
+        int qty = Math.Clamp(_quantity, 1, _product.StockQuantity);
+        bool added = await Cart.AddItemAsync(_product, qty);
+        if (added)
+        {
+            Toast.Success($"{FormatHelper.FormatNumber(qty)} {_product.Unit} از «{_product.Name}» به سبد اضافه شد.");
+        }
+    }
+
+    private async Task ToggleCompareAsync()
+    {
+        if (_product is null)
+        {
+            return;
+        }
+
+        (bool added, bool limitReached) = await Compare.ToggleAsync(_product.Id);
+        if (limitReached)
+        {
+            Toast.Info("حداکثر ۴ محصول را می‌توان هم‌زمان مقایسه کرد.");
+        }
+        else if (added)
+        {
+            Toast.Success($"«{_product.Name}» به لیست مقایسه اضافه شد.");
+        }
+        else
+        {
+            Toast.Info($"«{_product.Name}» از لیست مقایسه حذف شد.");
+        }
+    }
+}

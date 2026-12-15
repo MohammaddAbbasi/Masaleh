@@ -1,0 +1,79 @@
+@inject CartService Cart
+@inject CompareService Compare
+@inject ToastService Toast
+
+<div class="ms-card ms-card-hover p-3 h-100 d-flex flex-column">
+    <a href="/products/@Product.Id" class="ms-product-img-wrap mb-3">
+        <img src="@FormatHelper.GetImageUrl(Product.ImageUrl)" alt="@Product.Name" class="ms-product-img" loading="lazy" />
+    </a>
+
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+        <span class="small text-muted fw-semibold">@Product.CategoryName</span>
+        <span class="@FormatHelper.GetStockPillClass(Product.StockQuantity, Product.MinStockAlert)">
+            @FormatHelper.GetStockLabel(Product.StockQuantity, Product.MinStockAlert)
+        </span>
+    </div>
+
+    <a href="/products/@Product.Id" class="ms-product-title mb-1">@Product.Name</a>
+    <div class="small text-muted mb-2">برند: @Product.Brand · واحد: @Product.Unit</div>
+    <p class="small text-secondary mb-3 flex-grow-1" style="line-height: 1.6;">
+        @Product.ShortDescription
+    </p>
+
+    <div class="border-top pt-3 mt-auto">
+        <div class="d-flex justify-content-between align-items-baseline mb-2">
+            <span class="ms-price">@FormatHelper.FormatPrice(Product.Price)</span>
+            <span class="ms-price-unit">/ @Product.Unit</span>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button"
+                    class="btn btn-amber btn-sm flex-grow-1"
+                    disabled="@(Product.StockQuantity <= 0)"
+                    @onclick="AddToCartAsync">
+                @(Product.StockQuantity > 0 ? "افزودن به سبد" : "ناموجود")
+            </button>
+            <button type="button"
+                    class="btn btn-sm @(IsCompared ? "btn-slate" : "btn-outline-secondary")"
+                    title="افزودن به مقایسه"
+                    @onclick="ToggleCompareAsync">
+                @(IsCompared ? "در مقایسه ✓" : "مقایسه")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProductSummaryModel Product { get; set; } = default!;
+
+    private bool IsCompared => Compare.Contains(Product.Id);
+
+    private async Task AddToCartAsync()
+    {
+        bool added = await Cart.AddItemAsync(Product, 1);
+        if (added)
+        {
+            Toast.Success($"«{Product.Name}» به سبد خرید اضافه شد.");
+        }
+        else
+        {
+            Toast.Error("امکان افزودن این کالا وجود ندارد.");
+        }
+    }
+
+    private async Task ToggleCompareAsync()
+    {
+        (bool added, bool limitReached) = await Compare.ToggleAsync(Product.Id);
+        if (limitReached)
+        {
+            Toast.Info($"حداکثر {FormatHelper.FormatNumber(CompareService.MaxCompareItems)} محصول را می‌توان هم‌زمان مقایسه کرد.");
+        }
+        else if (added)
+        {
+            Toast.Success($"«{Product.Name}» به لیست مقایسه اضافه شد.");
+        }
+        else
+        {
+            Toast.Info($"«{Product.Name}» از لیست مقایسه حذف شد.");
+        }
+    }
+}

@@ -1,0 +1,108 @@
+@page "/admin/users"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject ApiClient Api
+@inject ToastService Toast
+
+<PageTitle>مدیریت کاربران | مصالح حبیب‌خانی</PageTitle>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-1">👥 مدیریت کاربران</h1>
+    <p class="text-muted small mb-0">مشاهده کاربران ثبت‌نام‌شده و فعال یا غیرفعال‌کردن دسترسی</p>
+</div>
+
+@if (_loading)
+{
+    <LoadingSpinner />
+}
+else
+{
+    <div class="ms-card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>نام و نام خانوادگی</th>
+                        <th>ایمیل</th>
+                        <th>تلفن</th>
+                        <th class="text-center">نقش</th>
+                        <th class="text-center">سفارش‌ها</th>
+                        <th class="text-center">وضعیت</th>
+                        <th class="text-end">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (AdminUserModel u in _users)
+                    {
+                        <tr>
+                            <td class="fw-bold">@u.FullName</td>
+                            <td class="dir-ltr">@u.Email</td>
+                            <td class="dir-ltr">@u.PhoneNumber</td>
+                            <td class="text-center">
+                                <span class="ms-pill @(u.Role == "Admin" ? "ms-pill-warning" : "ms-pill-secondary")">
+                                    @(u.Role == "Admin" ? "مدیر" : "مشتری")
+                                </span>
+                            </td>
+                            <td class="text-center">@FormatHelper.FormatNumber(u.OrderCount)</td>
+                            <td class="text-center">
+                                <span class="ms-pill @(u.IsActive ? "ms-pill-success" : "ms-pill-danger")">
+                                    @(u.IsActive ? "فعال" : "غیرفعال")
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                <button type="button"
+                                        class="btn btn-sm @(u.IsActive ? "btn-outline-danger" : "btn-outline-success")"
+                                        disabled="@(_busyUserId == u.Id)"
+                                        @onclick="() => ToggleStatusAsync(u)">
+                                    @(u.IsActive ? "غیرفعال‌سازی" : "فعال‌سازی")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private List<AdminUserModel> _users = new();
+    private bool _loading = true;
+    private int? _busyUserId;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        ApiResult<List<AdminUserModel>> res = await Api.GetUsersAsync();
+        if (res.Succeeded && res.Data is not null)
+        {
+            _users = res.Data;
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در بارگذاری کاربران.");
+        }
+
+        _loading = false;
+    }
+
+    private async Task ToggleStatusAsync(AdminUserModel user)
+    {
+        _busyUserId = user.Id;
+        bool nextState = !user.IsActive;
+        ApiResult res = await Api.UpdateUserStatusAsync(user.Id, nextState);
+        if (res.Succeeded)
+        {
+            user.IsActive = nextState;
+            Toast.Success(res.Message ?? "وضعیت کاربر تغییر یافت.");
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در تغییر وضعیت.");
+        }
+
+        _busyUserId = null;
+    }
+}

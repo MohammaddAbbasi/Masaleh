@@ -1,0 +1,149 @@
+@page "/profile"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject ToastService Toast
+
+<PageTitle>پروفایل کاربری | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-4">
+    <h1 class="h3 fw-bold mb-4">👤 پروفایل کاربری</h1>
+
+    @if (_loading)
+    {
+        <LoadingSpinner />
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="ms-card p-4">
+                    <h2 class="h6 fw-bold mb-3">اطلاعات شخصی و نشانی پیش‌فرض</h2>
+
+                    <div class="small text-muted mb-3">
+                        ایمیل: <strong class="text-dark dir-ltr">@_email</strong> ·
+                        نقش: <span class="ms-pill ms-pill-secondary">@(_role == "Admin" ? "مدیر سامانه" : "مشتری")</span>
+                    </div>
+
+                    <EditForm Model="_profileModel" OnValidSubmit="SaveProfileAsync" class="d-flex flex-column gap-3">
+                        <DataAnnotationsValidator />
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="pName">نام و نام خانوادگی</label>
+                            <InputText id="pName" class="form-control" @bind-Value="_profileModel.FullName" />
+                            <ValidationMessage For="() => _profileModel.FullName" />
+                        </div>
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="pPhone">شماره تماس</label>
+                            <InputText id="pPhone" class="form-control dir-ltr text-start" @bind-Value="_profileModel.PhoneNumber" />
+                            <ValidationMessage For="() => _profileModel.PhoneNumber" />
+                        </div>
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="pAddr">نشانی پیش‌فرض ارسال</label>
+                            <InputTextArea id="pAddr" class="form-control" rows="3" @bind-Value="_profileModel.DefaultAddress" />
+                        </div>
+
+                        <button type="submit" class="btn btn-amber" disabled="@_savingProfile">
+                            @(_savingProfile ? "در حال ذخیره..." : "ذخیره تغییرات")
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="ms-card p-4">
+                    <h2 class="h6 fw-bold mb-3">تغییر رمز عبور</h2>
+
+                    <EditForm Model="_passwordModel" OnValidSubmit="ChangePasswordAsync" class="d-flex flex-column gap-3">
+                        <DataAnnotationsValidator />
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="curPass">رمز عبور فعلی</label>
+                            <InputText id="curPass" type="password" class="form-control dir-ltr text-start" @bind-Value="_passwordModel.CurrentPassword" />
+                            <ValidationMessage For="() => _passwordModel.CurrentPassword" />
+                        </div>
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="newPass">رمز عبور جدید</label>
+                            <InputText id="newPass" type="password" class="form-control dir-ltr text-start" @bind-Value="_passwordModel.NewPassword" />
+                            <ValidationMessage For="() => _passwordModel.NewPassword" />
+                        </div>
+
+                        <div>
+                            <label class="form-label small fw-semibold" for="confPass">تکرار رمز عبور جدید</label>
+                            <InputText id="confPass" type="password" class="form-control dir-ltr text-start" @bind-Value="_passwordModel.ConfirmNewPassword" />
+                            <ValidationMessage For="() => _passwordModel.ConfirmNewPassword" />
+                        </div>
+
+                        <button type="submit" class="btn btn-slate" disabled="@_savingPassword">
+                            @(_savingPassword ? "در حال تغییر..." : "به‌روزرسانی رمز عبور")
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly UpdateProfileRequest _profileModel = new();
+    private ChangePasswordRequest _passwordModel = new();
+    private string _email = string.Empty;
+    private string _role = string.Empty;
+    private bool _loading = true;
+    private bool _savingProfile;
+    private bool _savingPassword;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ApiResult<UserProfile> res = await Api.GetProfileAsync();
+        if (res.Succeeded && res.Data is not null)
+        {
+            _email = res.Data.Email;
+            _role = res.Data.Role;
+            _profileModel.FullName = res.Data.FullName;
+            _profileModel.PhoneNumber = res.Data.PhoneNumber;
+            _profileModel.DefaultAddress = res.Data.DefaultAddress;
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در دریافت پروفایل.");
+        }
+
+        _loading = false;
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        _savingProfile = true;
+        ApiResult<UserProfile> res = await Api.UpdateProfileAsync(_profileModel);
+        if (res.Succeeded)
+        {
+            Toast.Success("اطلاعات پروفایل با موفقیت ذخیره شد.");
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در ذخیره پروفایل.");
+        }
+
+        _savingProfile = false;
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        _savingPassword = true;
+        ApiResult res = await Api.ChangePasswordAsync(_passwordModel);
+        if (res.Succeeded)
+        {
+            Toast.Success("رمز عبور با موفقیت تغییر یافت.");
+            _passwordModel = new ChangePasswordRequest();
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در تغییر رمز عبور.");
+        }
+
+        _savingPassword = false;
+    }
+}

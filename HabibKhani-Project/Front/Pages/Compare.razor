@@ -1,0 +1,247 @@
+@page "/compare"
+@inject ApiClient Api
+@inject CompareService CompareState
+@inject CartService CartState
+@inject ToastService Toast
+
+<PageTitle>مقایسه محصولات | مصالح حبیب‌خانی</PageTitle>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">مقایسه محصولات</h1>
+            <p class="text-muted small mb-0">مقایسه هم‌زمان تا ۴ مصالح ساختمانی از نظر قیمت، موجودی و مشخصات فنی</p>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if (_products.Count < CompareService.MaxCompareItems && _allProducts.Count > 0)
+            {
+                <select class="form-select form-select-sm" style="min-width: 240px;" value="" @onchange="AddSelectedProductAsync">
+                    <option value="">+ افزودن محصول به مقایسه...</option>
+                    @foreach (ProductSummaryModel item in _allProducts.Where(p => !CompareState.Contains(p.Id)))
+                    {
+                        <option value="@item.Id">@item.Name (@item.Brand)</option>
+                    }
+                </select>
+            }
+            @if (_products.Count > 0)
+            {
+                <button type="button" class="btn btn-outline-danger btn-sm" @onclick="ClearAllAsync">پاک‌کردن لیست</button>
+            }
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingSpinner />
+    }
+    else if (_products.Count == 0)
+    {
+        <EmptyState Icon="⚖️" Title="لیست مقایسه خالی است" Description="از صفحه محصولات یا منوی کشویی بالا حداکثر ۴ محصول برای مقایسه انتخاب کنید.">
+            <a href="/products" class="btn btn-amber btn-sm px-4">انتخاب از کاتالوگ محصولات</a>
+        </EmptyState>
+    }
+    else
+    {
+        decimal lowestPrice = _products.Min(p => p.Price);
+
+        <div class="ms-card overflow-hidden">
+            <div class="table-responsive">
+                <table class="table table-bordered align-middle mb-0 ms-compare-table">
+                    <thead>
+                        <tr>
+                            <th class="ms-compare-label">محصول</th>
+                            @foreach (ProductDetailModel p in _products)
+                            {
+                                <th class="text-center p-3">
+                                    <div class="d-flex justify-content-end mb-1">
+                                        <button type="button" class="btn-close btn-sm" aria-label="حذف" @onclick="() => RemoveAsync(p.Id)"></button>
+                                    </div>
+                                    <a href="/products/@p.Id" class="d-block mb-2">
+                                        <img src="@FormatHelper.GetImageUrl(p.ImageUrl)" alt="@p.Name" class="rounded-3" style="width: 100%; max-width: 160px; height: 110px; object-fit: cover;" />
+                                    </a>
+                                    <a href="/products/@p.Id" class="fw-bold small d-block mb-2">@p.Name</a>
+                                    <button type="button"
+                                            class="btn btn-amber btn-sm w-100"
+                                            disabled="@(p.StockQuantity <= 0)"
+                                            @onclick="() => AddToCartAsync(p)">
+                                        @(p.StockQuantity > 0 ? "افزودن به سبد" : "ناموجود")
+                                    </button>
+                                </th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="ms-compare-label">قیمت واحد</td>
+                            @foreach (ProductDetailModel p in _products)
+                            {
+                                bool isBest = _products.Count > 1 && p.Price == lowestPrice;
+                                <td class="text-center @(isBest ? "ms-compare-best" : "")">
+                                    <div class="fw-bold">@FormatHelper.FormatPrice(p.Price)</div>
+                                    <div class="small text-muted">/ @p.Unit</div>
+                                    @if (isBest)
+                                    {
+                                        <span class="ms-pill ms-pill-success mt-1">کمترین قیمت</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                        <tr>
+                            <td class="ms-compare-label">دسته‌بندی</td>
+                            @foreach (ProductDetailModel p in _products)
+                            {
+                                <td class="text-center small">@p.CategoryName</td>
+                            }
+                        </tr>
+                        <tr>
+                            <td class="ms-compare-label">برند</td>
+                            @foreach (ProductDetailModel p in _products)
+                            {
+                                <td class="text-center small fw-semibold">@p.Brand</td>
+                            }
+                        </tr>
+                        <tr>
+                            <td class="ms-compare-label">کد کالا (SKU)</td>
+                            @foreach (ProductDetailModel p in _products)
+                            {
+                                <td class="text-center small dir-ltr">@p.Sku</td>
+                            }
+                        </tr>
+                        <tr>
+                            <td class="ms-compare-label">وضعیت موجودی</td>
+                            @foreach (ProductDetailModel p in _products)
+                            {
+                                <td class="text-center">
+                                    <span class="@FormatHelper.GetStockPillClass(p.StockQuantity, p.MinStockAlert)">
+                                        @FormatHelper.GetStockLabel(p.StockQuantity, p.MinStockAlert)
+                                    </span>
+                                </td>
+                            }
+                        </tr>
+                        <tr>
+                            <td class="ms-compare-label">وزن تقریبی واحد</td>
+                            @foreach (ProductDetailModel p in _products)
+                            {
+                                <td class="text-center small">
+                                    @(p.WeightKg.HasValue ? $"{FormatHelper.FormatDecimal(p.WeightKg.Value)} کیلوگرم" : "—")
+                                </td>
+                            }
+                        </tr>
+
+                        @foreach (string specName in _specNames)
+                        {
+                            bool hasDiff = HasSpecDifference(specName);
+                            <tr class="@(hasDiff ? "ms-compare-diff" : "")">
+                                <td class="ms-compare-label">@specName</td>
+                                @foreach (ProductDetailModel p in _products)
+                                {
+                                    <td class="text-center small">@GetSpecDisplay(p, specName)</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="small text-muted mt-2">ردیف‌های با پس‌زمینه زرد نشان‌دهنده تفاوت مشخصات فنی بین کالاهای انتخاب‌شده هستند.</div>
+    }
+</div>
+
+@code {
+    private List<ProductDetailModel> _products = new();
+    private List<ProductSummaryModel> _allProducts = new();
+    private List<string> _specNames = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CompareState.EnsureLoadedAsync();
+        ApiResult<PagedResult<ProductSummaryModel>> catalogRes = await Api.SearchProductsAsync(new ProductQuery { Page = 1, PageSize = 60, SortBy = "name_asc" });
+        if (catalogRes.Succeeded && catalogRes.Data is not null)
+        {
+            _allProducts = catalogRes.Data.Items;
+        }
+
+        await LoadComparisonAsync();
+    }
+
+    private async Task LoadComparisonAsync()
+    {
+        _loading = true;
+        if (CompareState.ProductIds.Count == 0)
+        {
+            _products = new();
+            _specNames = new();
+            _loading = false;
+            return;
+        }
+
+        ApiResult<List<ProductDetailModel>> res = await Api.CompareProductsAsync(CompareState.ProductIds);
+        if (res.Succeeded && res.Data is not null)
+        {
+            _products = res.Data;
+            _specNames = _products
+                .SelectMany(p => p.Specifications.Select(s => s.Name))
+                .Distinct()
+                .ToList();
+        }
+        else
+        {
+            Toast.Error(res.Message ?? "خطا در دریافت اطلاعات مقایسه.");
+        }
+
+        _loading = false;
+    }
+
+    private async Task AddSelectedProductAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int id) && id > 0)
+        {
+            await CompareState.ToggleAsync(id);
+            await LoadComparisonAsync();
+        }
+    }
+
+    private async Task RemoveAsync(int id)
+    {
+        await CompareState.RemoveAsync(id);
+        await LoadComparisonAsync();
+    }
+
+    private async Task ClearAllAsync()
+    {
+        await CompareState.ClearAsync();
+        _products = new();
+        _specNames = new();
+    }
+
+    private async Task AddToCartAsync(ProductDetailModel product)
+    {
+        if (await CartState.AddItemAsync(product, 1))
+        {
+            Toast.Success($"«{product.Name}» به سبد خرید اضافه شد.");
+        }
+    }
+
+    private static string GetSpecDisplay(ProductDetailModel p, string specName)
+    {
+        ProductSpecificationModel? spec = p.Specifications.FirstOrDefault(s => s.Name == specName);
+        if (spec is null)
+        {
+            return "—";
+        }
+
+        return string.IsNullOrWhiteSpace(spec.Unit) ? spec.Value : $"{spec.Value} {spec.Unit}";
+    }
+
+    private bool HasSpecDifference(string specName)
+    {
+        if (_products.Count < 2)
+        {
+            return false;
+        }
+
+        return _products.Select(p => GetSpecDisplay(p, specName)).Distinct().Count() > 1;
+    }
+}

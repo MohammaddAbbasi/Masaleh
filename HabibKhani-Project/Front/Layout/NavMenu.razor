@@ -1,0 +1,131 @@
+@implements IDisposable
+@inject CartService Cart
+@inject CompareService Compare
+@inject JwtAuthStateProvider AuthProvider
+@inject NavigationManager Navigation
+@inject ToastService Toast
+
+<nav class="navbar navbar-expand-lg navbar-dark ms-navbar d-print-none">
+    <div class="container py-1">
+        <a class="navbar-brand ms-brand" href="/">
+            <span class="ms-brand-icon">م</span>
+            <span>
+                مصالح حبیب‌خانی
+                <span class="ms-brand-sub">فروش و برآورد مصالح ساختمانی</span>
+            </span>
+        </a>
+
+        <button class="navbar-toggler border-0" type="button" @onclick="ToggleMenu" aria-label="منو">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="@MenuCssClass">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-1 mt-3 mt-lg-0">
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="" Match="NavLinkMatch.All" @onclick="CloseMenu">خانه</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="products" @onclick="CloseMenu">محصولات</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="estimator" @onclick="CloseMenu">برآوردگر مصالح</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link d-inline-flex align-items-center gap-1" href="compare" @onclick="CloseMenu">
+                        <span>مقایسه</span>
+                        @if (Compare.Count > 0)
+                        {
+                            <span class="ms-badge-count">@FormatHelper.FormatNumber(Compare.Count)</span>
+                        }
+                    </NavLink>
+                </li>
+                <AuthorizeView Roles="Admin">
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="admin" @onclick="CloseMenu">پنل مدیریت</NavLink>
+                    </li>
+                </AuthorizeView>
+            </ul>
+
+            <div class="d-flex flex-wrap align-items-center gap-2 pb-2 pb-lg-0">
+                <a href="/cart" class="ms-icon-btn" @onclick="CloseMenu">
+                    <span>🛒</span>
+                    <span>سبد خرید</span>
+                    @if (Cart.TotalItemsCount > 0)
+                    {
+                        <span class="ms-badge-count">@FormatHelper.FormatNumber(Cart.TotalItemsCount)</span>
+                    }
+                </a>
+
+                <AuthorizeView>
+                    <Authorized Context="auth">
+                        <div class="dropdown">
+                            <button class="ms-icon-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <span>👤</span>
+                                <span>@GetDisplayName(auth.User.Identity?.Name)</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2">
+                                <li><a class="dropdown-item py-2" href="/profile" @onclick="CloseMenu">پروفایل کاربری</a></li>
+                                <li><a class="dropdown-item py-2" href="/my-orders" @onclick="CloseMenu">سفارش‌های من</a></li>
+                                @if (auth.User.IsInRole("Admin"))
+                                {
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li><a class="dropdown-item py-2 fw-bold text-warning" href="/admin" @onclick="CloseMenu">داشبورد مدیریت</a></li>
+                                }
+                                <li><hr class="dropdown-divider" /></li>
+                                <li>
+                                    <button type="button" class="dropdown-item py-2 text-danger" @onclick="LogoutAsync">
+                                        خروج از حساب
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/login" class="btn btn-amber btn-sm px-3 py-2" @onclick="CloseMenu">ورود / ثبت‌نام</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </div>
+</nav>
+
+@code {
+    private bool _menuOpen;
+
+    private string MenuCssClass => _menuOpen ? "collapse navbar-collapse show" : "collapse navbar-collapse";
+
+    protected override void OnInitialized()
+    {
+        Cart.OnChange += HandleStateChanged;
+        Compare.OnChange += HandleStateChanged;
+    }
+
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+    private void CloseMenu() => _menuOpen = false;
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    private static string GetDisplayName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "حساب کاربری";
+        }
+
+        string[] parts = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 2 ? $"{parts[0]} {parts[1]}" : name.Trim();
+    }
+
+    private async Task LogoutAsync()
+    {
+        CloseMenu();
+        await AuthProvider.SignOutAsync();
+        Toast.Info("از حساب کاربری خود خارج شدید.");
+        Navigation.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        Cart.OnChange -= HandleStateChanged;
+        Compare.OnChange -= HandleStateChanged;
+    }
+}

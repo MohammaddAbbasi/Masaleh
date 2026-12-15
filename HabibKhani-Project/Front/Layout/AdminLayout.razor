@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+@layout MainLayout
+
+<div class="container py-4">
+    <div class="row g-4">
+        <aside class="col-lg-3 d-print-none">
+            <div class="ms-admin-sidebar sticky-lg-top" style="top: 86px;">
+                <div class="d-flex align-items-center gap-2 pb-3 mb-3 border-bottom border-secondary border-opacity-25">
+                    <span class="ms-brand-icon" style="width: 34px; height: 34px; font-size: 1rem;">⚙</span>
+                    <div>
+                        <div class="fw-bold">پنل مدیریت سامانه</div>
+                        <small class="text-secondary">کنترل کالا، انبار و سفارش</small>
+                    </div>
+                </div>
+                <nav class="d-flex flex-column">
+                    <NavLink class="ms-admin-link" href="admin" Match="NavLinkMatch.All">📊 داشبورد و گزارش‌ها</NavLink>
+                    <NavLink class="ms-admin-link" href="admin/products">📦 محصولات و انبار</NavLink>
+                    <NavLink class="ms-admin-link" href="admin/categories">🗂️ دسته‌بندی‌ها</NavLink>
+                    <NavLink class="ms-admin-link" href="admin/orders">🧾 مدیریت سفارش‌ها</NavLink>
+                    <NavLink class="ms-admin-link" href="admin/formulas">📐 فرمول‌های برآورد</NavLink>
+                    <NavLink class="ms-admin-link" href="admin/users">👥 کاربران</NavLink>
+                </nav>
+                <hr class="border-secondary border-opacity-25 my-3" />
+                <a href="/" class="btn btn-outline-light btn-sm w-100">بازگشت به فروشگاه</a>
+            </div>
+        </aside>
+        <section class="col-lg-9">
+            @Body
+        </section>
+    </div>
+</div>
